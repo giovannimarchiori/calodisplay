@@ -50,7 +50,7 @@ It works with ALLEGRO models o1_v03 and o2_v01 as of July 2026.
     </td>
     <td width="50%" align="center" valign="top">
       <img src="doc/muminus_barrel_ev0_rhophi.png" alt="Muon in the barrel, rho-phi view" width="100%"><br>
-      <em>A negative muon in the barrel (rho-phi view) - track, SW ECAL+HCAL and MUON clusters. TODO</em>
+      <em>A negative muon in the barrel (rho-phi view) - track, SW ECAL+HCAL and MUON clusters</em>
     </td>
   </tr>
 </table>
