@@ -166,15 +166,16 @@ gdmltoroot("../data/ALLEGRO_o1_v03_noDCHcells.gdml","../data/ALLEGRO_o1_v03_noDC
 ```
 - for allegro_o1_v03, I had to remove from the gdml all DCH cells since they use a volume (G4TwistedTube) not available in ROOT. Note that the latest version (July 2026) uses a very detailed model of the vertex detector that is making the rendering pretty slow, so consider hiding the elements/show the envelope only/..
 
-The constants of the geometry and of the readout that are needed to draw the cells (dimensions of the calorimeters and of the muon tagger, layers, segmentation of the readout) are read from a JSON file, `<geomFile>.constants.json` next to the geometry file (e.g. `data/ALLEGRO_o1_v03_noDCHcells.constants.json` for `data/ALLEGRO_o1_v03_noDCHcells.root`), or the one given with `--constants`. It contains an object of `"key": "value"` strings, with lengths in mm, angles in rad and magnetic fields in T, and the values of vectors separated by spaces, e.g.
+The constants of the geometry and of the readout that are needed to draw the cells (dimensions of the calorimeters and of the muon tagger, layers, segmentation of the readout) are read from a JSON file, `<geomFile>.constants.json` next to the geometry file (e.g. `data/ALLEGRO_o1_v03_noDCHcells.constants.json` for `data/ALLEGRO_o1_v03_noDCHcells.root`), or the one given with `--constants`. It is written by `geometry/getGeometryNumbers.py` of the [ALLEGRO repository](https://github.com/HEP-FCC/ALLEGRO), from the log of the dry run of ddsim that writes the GDML file and from the compact files (see its `geometry/README.md`); the same file is used by the scripts of the noise of the ECAL barrel. It contains an object whose values are numbers or arrays of numbers, with the units given by the suffix of the keys (lengths in mm, angles in rad or, with the suffix `_deg`, in degrees, magnetic fields in T), e.g.
 ```
 {
-  "ecalBarrelRMin": "2172.8",
-  "ecalBarrelMergedCellsTheta": "4 1 4 4 4 4 4 4 4 4 4",
+  "ecal_active_rmin_mm": 2172.8,
+  "ecal_barrel_merged_cells_theta": [4, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+  "hcal_barrel_offset_r_mm": [2810.5],
   ...
 }
 ```
-The keys, and where their values come from in the description of the detector in k4geo, are listed in `DetectorGeometry::constantEntries` (`src/DetectorGeometry.cpp`); the keys starting with `_` are ignored. The constants that are not in the file keep the values in the code (a warning lists them), and the display does not start if a value is not valid or the constants are not consistent (e.g. if the number of ECAL barrel layers differs from that of the merging factors of the readout). `--writeconstants <file>` writes the constants used, e.g. to get a template with the values in the code.
+The keys used by calodisplay, and where their values come from in the description of the detector in k4geo, are listed in `DetectorGeometry::constantEntries` (`src/DetectorGeometry.cpp`); the other keys are ignored. The constants that are not in the file keep the values in the code (a warning lists them), and the display does not start if a value is not valid or the constants are not consistent (e.g. if the number of ECAL barrel layers differs from that of the merging factors of the readout). `--writeconstants <file>` writes the constants used, e.g. to get a template with the values in the code.
 
 
 ## Code structure

@@ -42,9 +42,10 @@ public:
   double zMax =  3100.*Units::mm;
   double zMin = -zMax;
   
-  // radial extension
+  // radial extension (rMax = rMin + thickness)
   double rMin = 217.28*Units::cm;
-  double rMax = 257.83*Units::cm;
+  double thickness = 40.55*Units::cm;
+  double rMax;
 
   // length along the electrode of each layer: only the ratios matter, the
   // lengths are rescaled so that their sum is the length of the electrode
@@ -87,8 +88,8 @@ public:
   double zMinEndCap = 3200.*Units::mm;
   double zMaxEndCap = 3850.*Units::mm;
 
-  // number of layers
-  int nLayersECalEndCap = 10;
+  // number of layers: the bins in z (the largest number of them in a wheel)
+  int nLayersECalEndCap;
 
   // readout segmentation (FCCSWEndcapTurbine_k4geo): in each wheel, the cells
   // are bins of size gridSizeRho in rho starting from offsetRho, and of size
@@ -228,12 +229,12 @@ public:
   // throws std::runtime_error if constantsFile cannot be read or is not valid
   DetectorGeometry(int version=2, const std::string& constantsFile="");
 
-  // replace the constants with those in a JSON file (an object of
-  // "key": "value" strings, values of vectors separated by spaces, lengths in
-  // mm, angles in rad, fields in T; keys starting with _ are ignored, the
-  // constants that are not in the file keep their values). Returns false,
-  // keeping all the constants, if the file cannot be read or a value is not
-  // valid. The derived parameters must then be recalculated with calcGeom
+  // replace the constants with those in a JSON file (an object whose values
+  // are numbers or arrays of numbers, with the keys and units given in
+  // constantEntries; the other keys are ignored, the constants that are not
+  // in the file keep their values). Returns false, keeping all the
+  // constants, if the file cannot be read or a value is not valid. The
+  // derived parameters must then be recalculated with calcGeom
   bool readConstants(const std::string& filename);
 
   // write the constants to a JSON file in the format read by readConstants

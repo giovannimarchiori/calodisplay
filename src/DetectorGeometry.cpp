@@ -8,9 +8,9 @@
 
 #include "DetectorGeometry.h"
 
-#include <TBufferJSON.h>
-#include <TString.h>
+#include "FlatJson.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -64,79 +64,91 @@ void DetectorGeometry::setDefaults(int version) {
 }
 
 // the keys of the constants in the JSON file, and where they come from in the
-// DD4hep description of the detector (constants of the compact files, or
-// parameters of the readout segmentations)
+// DD4hep description of the detector (constants of the compact files,
+// parameters of the readout segmentations, numbers of the geometry as built,
+// printed by the detector constructors). The file is written by
+// geometry/getGeometryNumbers.py of the ALLEGRO repository, and also read by
+// the scripts of the noise of the ECAL barrel: the keys of the ECAL barrel in
+// the first group are those of these scripts. The suffix of a key gives its
+// units (mm, deg, T), the angles without suffix are in rad.
 std::vector<DetectorGeometry::ConstantEntry> DetectorGeometry::constantEntries() {
+  const double deg = TMath::DegToRad();
   return {
-    // magnetic field of the simple model (inside and outside the solenoid)
-    {"bFieldInside", &Bin, 1.},
-    {"bFieldOutside", &Bout, 1.},
-    // ECAL barrel: EMBarrel_rmin, EMBarrel_rmax, BarECal_dz, ECalBarrelNumPlanes,
-    // InclinationAngle, thicknesses of the layers in the compact file
-    {"ecalBarrelRMin", &rMin, mm},
-    {"ecalBarrelRMax", &rMax, mm},
-    {"ecalBarrelZMax", &zMax, mm},
-    {"ecalBarrelNModules", &nModules, 1.},
-    {"ecalBarrelInclination", &alpha, 1.},
-    {"ecalBarrelLayerLengths", &layerLengths, mm},
-    // readout ECalBarrelModuleThetaMerged
-    {"ecalBarrelThetaGrid", &thetaGrid, 1.},
-    {"ecalBarrelThetaOffset", &thetaOffset, 1.},
-    {"ecalBarrelMergedCellsTheta", &mergedCells_Theta, 1.},
-    {"ecalBarrelMergedModules", &mergedModules, 1.},
-    // ECAL endcap: EMEC_inner_radius, EMEC_outer_radius, EMEC_min_z, EMEC_max_z
-    {"ecalEndcapRMin", &rMinEndCap, mm},
-    {"ecalEndcapRMax", &rMaxEndCap, mm},
-    {"ecalEndcapZMin", &zMinEndCap, mm},
-    {"ecalEndcapZMax", &zMaxEndCap, mm},
-    {"ecalEndcapNLayers", &nLayersECalEndCap, 1.},
-    // readout ECalEndcapTurbine (one value per wheel), and
-    // EMECNumReadoutRhoLayersWheel<i>, EMECNumReadoutZLayersWheel<i>
-    {"ecalEndcapNRhoBins", &nRhoBinsECalEndCap, 1.},
-    {"ecalEndcapNZBins", &nZBinsECalEndCap, 1.},
-    {"ecalEndcapOffsetRho", &offsetRhoECalEndCap, mm},
-    {"ecalEndcapGridSizeRho", &gridSizeRhoECalEndCap, mm},
-    {"ecalEndcapOffsetZ", &offsetZECalEndCap, mm},
-    {"ecalEndcapGridSizeZ", &gridSizeZECalEndCap, mm},
-    // HCAL barrel and endcap: parameters of the readouts HCalBarrelReadout and
-    // HCalEndcapReadout (offset_r, offset_z, width_z, numLayers, dRlayer,
-    // grid_size_theta, offset_theta, phi_bins, offset_phi)
-    {"hcalBarrelOffsetR", &hcalBarrelSeg.offsetR, mm},
-    {"hcalBarrelOffsetZ", &hcalBarrelSeg.offsetZ, mm},
-    {"hcalBarrelWidthZ", &hcalBarrelSeg.widthZ, mm},
-    {"hcalBarrelNumLayers", &hcalBarrelSeg.numLayers, 1.},
-    {"hcalBarrelDRLayer", &hcalBarrelSeg.dRLayer, mm},
-    {"hcalBarrelThetaGrid", &hcalBarrelSeg.thetaGrid, 1.},
-    {"hcalBarrelThetaOffset", &hcalBarrelSeg.thetaOffset, 1.},
-    {"hcalBarrelPhiBins", &hcalBarrelSeg.phiBins, 1.},
-    {"hcalBarrelPhiOffset", &hcalBarrelSeg.phiOffset, 1.},
-    {"hcalEndcapOffsetR", &hcalEndcapSeg.offsetR, mm},
-    {"hcalEndcapOffsetZ", &hcalEndcapSeg.offsetZ, mm},
-    {"hcalEndcapWidthZ", &hcalEndcapSeg.widthZ, mm},
-    {"hcalEndcapNumLayers", &hcalEndcapSeg.numLayers, 1.},
-    {"hcalEndcapDRLayer", &hcalEndcapSeg.dRLayer, mm},
-    {"hcalEndcapThetaGrid", &hcalEndcapSeg.thetaGrid, 1.},
-    {"hcalEndcapThetaOffset", &hcalEndcapSeg.thetaOffset, 1.},
-    {"hcalEndcapPhiBins", &hcalEndcapSeg.phiBins, 1.},
-    {"hcalEndcapPhiOffset", &hcalEndcapSeg.phiOffset, 1.},
+    // magnetic field of the simple model, inside and outside the solenoid
+    // (SolenoidField, SolenoidReturnField)
+    {"solenoid_field_T", &Bin, 1.},
+    {"solenoid_return_field_T", &Bout, 1.},
+    // ECAL barrel, as built (from the log of the detector constructor): inner
+    // radius and thickness of the active volume, number of electrodes, their
+    // inclination; lengths of the layers along the electrode (thicknesses of
+    // the layers in the compact file); readout ECalBarrelModuleThetaMerged
+    // (grid_size_theta, offset_theta)
+    {"ecal_active_rmin_mm", &rMin, mm},
+    {"ecal_active_thickness_mm", &thickness, mm},
+    {"Nplanes", &nModules, 1.},
+    {"electrode_inclination_deg", &alpha, deg},
+    {"readoutLayerParallelLengths", &layerLengths, mm},
+    {"grid_size_theta", &thetaGrid, 1.},
+    {"offset_theta", &thetaOffset, 1.},
+    // ECAL barrel: readout ECalBarrelModuleThetaMerged (mergedCells_Theta,
+    // mergedModules), half length (BarECal_dz)
+    {"ecal_barrel_merged_cells_theta", &mergedCells_Theta, 1.},
+    {"ecal_barrel_merged_modules", &mergedModules, 1.},
+    {"ecal_barrel_zmax_mm", &zMax, mm},
+    // ECAL endcap: EMEC_inner_radius, EMEC_outer_radius, EMEC_min_z,
+    // EMEC_max_z; EMECNumReadoutRhoLayersWheel<i>,
+    // EMECNumReadoutZLayersWheel<i>, readout ECalEndcapTurbine (offset_rho,
+    // grid_size_rho, offset_z, grid_size_z), one value per wheel
+    {"ecal_endcap_rmin_mm", &rMinEndCap, mm},
+    {"ecal_endcap_rmax_mm", &rMaxEndCap, mm},
+    {"ecal_endcap_zmin_mm", &zMinEndCap, mm},
+    {"ecal_endcap_zmax_mm", &zMaxEndCap, mm},
+    {"ecal_endcap_n_rho_bins", &nRhoBinsECalEndCap, 1.},
+    {"ecal_endcap_n_z_bins", &nZBinsECalEndCap, 1.},
+    {"ecal_endcap_offset_rho_mm", &offsetRhoECalEndCap, mm},
+    {"ecal_endcap_grid_size_rho_mm", &gridSizeRhoECalEndCap, mm},
+    {"ecal_endcap_offset_z_mm", &offsetZECalEndCap, mm},
+    {"ecal_endcap_grid_size_z_mm", &gridSizeZECalEndCap, mm},
+    // HCAL barrel and endcap: readouts HCalBarrelReadout and HCalEndcapReadout
+    // (offset_r, offset_z, width_z, numLayers, dRlayer, grid_size_theta,
+    // offset_theta, phi_bins, offset_phi)
+    {"hcal_barrel_offset_r_mm", &hcalBarrelSeg.offsetR, mm},
+    {"hcal_barrel_offset_z_mm", &hcalBarrelSeg.offsetZ, mm},
+    {"hcal_barrel_width_z_mm", &hcalBarrelSeg.widthZ, mm},
+    {"hcal_barrel_num_layers", &hcalBarrelSeg.numLayers, 1.},
+    {"hcal_barrel_dr_layer_mm", &hcalBarrelSeg.dRLayer, mm},
+    {"hcal_barrel_grid_size_theta", &hcalBarrelSeg.thetaGrid, 1.},
+    {"hcal_barrel_offset_theta", &hcalBarrelSeg.thetaOffset, 1.},
+    {"hcal_barrel_phi_bins", &hcalBarrelSeg.phiBins, 1.},
+    {"hcal_barrel_offset_phi", &hcalBarrelSeg.phiOffset, 1.},
+    {"hcal_endcap_offset_r_mm", &hcalEndcapSeg.offsetR, mm},
+    {"hcal_endcap_offset_z_mm", &hcalEndcapSeg.offsetZ, mm},
+    {"hcal_endcap_width_z_mm", &hcalEndcapSeg.widthZ, mm},
+    {"hcal_endcap_num_layers", &hcalEndcapSeg.numLayers, 1.},
+    {"hcal_endcap_dr_layer_mm", &hcalEndcapSeg.dRLayer, mm},
+    {"hcal_endcap_grid_size_theta", &hcalEndcapSeg.thetaGrid, 1.},
+    {"hcal_endcap_offset_theta", &hcalEndcapSeg.thetaOffset, 1.},
+    {"hcal_endcap_phi_bins", &hcalEndcapSeg.phiBins, 1.},
+    {"hcal_endcap_offset_phi", &hcalEndcapSeg.phiOffset, 1.},
     // muon tagger: MuonTaggerBarrelLayers, MuonTaggerEndcapLayers,
     // MuonTagger_inner_radius, MuonTagger_outer_radius, MuonTagger_half_length,
     // MuonTaggerEndcap_inner_radius, MuonTaggerEndcap_outer_radius,
-    // MuonTaggerEndcap_min_z, MuonTaggerEndcap_max_z
-    {"muonBarrelNLayers", &nLayersMuonBarrel, 1.},
-    {"muonEndcapNLayers", &nLayersMuonEndcap, 1.},
-    {"muonBarrelRMin", &rMinMuonBarrel, mm},
-    {"muonBarrelRMax", &rMaxMuonBarrel, mm},
-    {"muonBarrelZMax", &zMaxMuonBarrel, mm},
-    {"muonEndcapRMin", &rMinMuonEndcap, mm},
-    {"muonEndcapRMax", &rMaxMuonEndcap, mm},
-    {"muonEndcapZMin", &zMinMuonEndcap, mm},
-    {"muonEndcapZMax", &zMaxMuonEndcap, mm},
-    // readout MuonTaggerBarrelPhiTheta (the same as MuonTaggerEndcapPhiTheta)
-    {"muonThetaGrid", &thetaGridMuon, 1.},
-    {"muonThetaOffset", &thetaOffsetMuon, 1.},
-    {"muonNPhiBins", &nPhiBinsMuon, 1.},
-    {"muonPhiOffset", &phiOffsetMuon, 1.},
+    // MuonTaggerEndcap_min_z, MuonTaggerEndcap_max_z; readout
+    // MuonTaggerBarrelPhiTheta, the same as MuonTaggerEndcapPhiTheta
+    // (grid_size_theta, offset_theta, phi_bins, offset_phi)
+    {"muon_barrel_n_layers", &nLayersMuonBarrel, 1.},
+    {"muon_endcap_n_layers", &nLayersMuonEndcap, 1.},
+    {"muon_barrel_rmin_mm", &rMinMuonBarrel, mm},
+    {"muon_barrel_rmax_mm", &rMaxMuonBarrel, mm},
+    {"muon_barrel_zmax_mm", &zMaxMuonBarrel, mm},
+    {"muon_endcap_rmin_mm", &rMinMuonEndcap, mm},
+    {"muon_endcap_rmax_mm", &rMaxMuonEndcap, mm},
+    {"muon_endcap_zmin_mm", &zMinMuonEndcap, mm},
+    {"muon_endcap_zmax_mm", &zMaxMuonEndcap, mm},
+    {"muon_grid_size_theta", &thetaGridMuon, 1.},
+    {"muon_offset_theta", &thetaOffsetMuon, 1.},
+    {"muon_phi_bins", &nPhiBinsMuon, 1.},
+    {"muon_offset_phi", &phiOffsetMuon, 1.},
   };
 }
 
@@ -149,87 +161,68 @@ bool DetectorGeometry::readConstants(const std::string& filename) {
   }
   std::stringstream buffer;
   buffer << in.rdbuf();
-  std::unique_ptr<std::map<std::string, std::string>> values;
-  try {
-    // throws on JSON syntax errors, returns nullptr if the content does not
-    // match the map type
-    values = TBufferJSON::FromJSON<std::map<std::string, std::string>>(buffer.str());
-  }
-  catch (const std::exception &e) {
-    std::cerr << e.what() << endl;
-  }
-  if (!values) {
-    std::cerr << "ERROR: cannot parse " << filename << " (malformed JSON?)" << endl;
+  std::map<std::string, FlatJson::Value> values;
+  std::string error;
+  if (!FlatJson::parse(buffer.str(), values, error)) {
+    std::cerr << "ERROR: cannot parse " << filename << ": " << error << endl;
     return false;
   }
 
-  // parse all the values first, and set them only if they are all valid
+  // check all the values first, and set them only if they are all valid
+  // (the other keys in the file, e.g. those used only for the noise, are
+  // ignored)
   std::vector<ConstantEntry> entries = constantEntries();
-  std::vector<std::pair<const ConstantEntry*, std::vector<double>>> parsed;
+  std::vector<std::pair<const ConstantEntry*, const std::vector<double>*>> parsed;
   std::vector<std::string> missing;
   bool ok = true;
   for (const auto& entry : entries) {
-    auto it = values->find(entry.key);
-    if (it == values->end()) {
+    auto it = values.find(entry.key);
+    if (it == values.end()) {
       missing.push_back(entry.key);
       continue;
     }
-    std::vector<double> numbers;
-    std::istringstream ss(it->second);
-    double x;
-    while (ss >> x)
-      numbers.push_back(x);
+    const FlatJson::Value& value = it->second;
     const bool isVector = std::holds_alternative<std::vector<double>*>(entry.value) ||
                           std::holds_alternative<std::vector<int>*>(entry.value);
     const bool isInt = std::holds_alternative<int*>(entry.value) ||
                        std::holds_alternative<std::vector<int>*>(entry.value);
     std::string problem;
-    if (!ss.eof())
+    if (isVector && value.type != FlatJson::Value::Type::NumberArray)
+      problem = "not an array of numbers";
+    else if (!isVector && value.type != FlatJson::Value::Type::Number)
       problem = "not a number";
-    else if (numbers.empty())
+    else if (value.numbers.empty())
       problem = "no value";
-    else if (!isVector && numbers.size() > 1)
-      problem = "more than one value";
     else if (isInt)
-      for (double n : numbers)
+      for (double n : value.numbers)
         if (n != std::round(n))
           problem = "not an integer";
     if (!problem.empty()) {
-      std::cerr << "ERROR: invalid value \"" << it->second << "\" of " << entry.key << " in " << filename
-                << " (" << problem << ")" << endl;
+      std::cerr << "ERROR: invalid value of " << entry.key << " in " << filename << " (" << problem << ")" << endl;
       ok = false;
       continue;
     }
-    parsed.emplace_back(&entry, numbers);
+    parsed.emplace_back(&entry, &value.numbers);
   }
   if (!ok)
     return false;
-  for (const auto& [key, value] : *values) {
-    if (key.empty() || key[0] == '_')
-      continue;
-    bool known = false;
-    for (const auto& entry : entries)
-      known = known || entry.key == key;
-    if (!known)
-      cout << "WARNING: unknown geometry constant " << key << " in " << filename << ", ignoring it" << endl;
-  }
 
   for (const auto& [entry, numbers] : parsed) {
     const double unit = entry->unit;
     std::visit([&](auto* member) {
       using T = std::remove_pointer_t<decltype(member)>;
       if constexpr (std::is_same_v<T, double>)
-        *member = numbers[0] * unit;
+        *member = (*numbers)[0] * unit;
       else if constexpr (std::is_same_v<T, int>)
-        *member = (int) std::lround(numbers[0]);
+        *member = (int) std::lround((*numbers)[0]);
       else if constexpr (std::is_same_v<T, std::vector<double>>) {
         member->clear();
-        for (double n : numbers)
+        for (double n : *numbers)
           member->push_back(n * unit);
       }
       else {
         member->clear();
-        for (double n : numbers)
+        for (double n : *numbers)
           member->push_back((int) std::lround(n));
       }
     }, entry->value);
@@ -244,31 +237,27 @@ bool DetectorGeometry::readConstants(const std::string& filename) {
 }
 
 bool DetectorGeometry::writeConstants(const std::string& filename) const {
-  std::map<std::string, std::string> values;
+  std::ofstream out(filename);
+  out << std::setprecision(10) << "{" << endl;
+  out << "  \"_units\": \"lengths in mm, angles in rad (in deg for the keys ending in _deg), magnetic fields in T\"";
   for (const auto& entry : const_cast<DetectorGeometry*>(this)->constantEntries()) {
-    std::ostringstream ss;
-    ss << std::setprecision(10);
+    out << "," << endl << "  \"" << entry.key << "\": ";
     const double unit = entry.unit;
     std::visit([&](auto* member) {
       using T = std::remove_pointer_t<decltype(member)>;
       if constexpr (std::is_same_v<T, double>)
-        ss << *member / unit;
+        out << *member / unit;
       else if constexpr (std::is_same_v<T, int>)
-        ss << *member;
+        out << *member;
       else {
+        out << "[";
         for (size_t i = 0; i < member->size(); i++)
-          ss << (i ? " " : "") << (*member)[i] / unit;
+          out << (i ? ", " : "") << (*member)[i] / unit;
+        out << "]";
       }
     }, entry.value);
-    values[entry.key] = ss.str();
   }
-  values["_units"] = "lengths in mm, angles in rad, magnetic fields in T";
-  TString json = TBufferJSON::ToJSON(&values, TBufferJSON::kMapAsObject);
-  json = json.ReplaceAll("{", "{\n  ");
-  json = json.ReplaceAll("\",", "\",\n ");
-  json = json.ReplaceAll("}", "\n}");
-  std::ofstream out(filename);
-  out << json.Data() << endl;
+  out << endl << "}" << endl;
   if (!out) {
     std::cerr << "ERROR: cannot write the geometry constants to " << filename << endl;
     return false;
@@ -285,27 +274,28 @@ bool DetectorGeometry::checkConstants() const {
   };
   check(!layerLengths.empty(), "no ECAL barrel layers");
   check(mergedCells_Theta.size() == layerLengths.size() && mergedModules.size() == layerLengths.size(),
-        "ecalBarrelMergedCellsTheta and ecalBarrelMergedModules must have one value per ECAL barrel layer (ecalBarrelLayerLengths)");
-  check(rMin > 0 && rMax > rMin && zMax > 0, "invalid ECAL barrel extent");
+        "ecal_barrel_merged_cells_theta and ecal_barrel_merged_modules must have one value per ECAL barrel layer "
+        "(readoutLayerParallelLengths)");
+  check(rMin > 0 && thickness > 0 && zMax > 0, "invalid ECAL barrel extent");
   check(nModules > 0 && thetaGrid > 0 && thetaOffset - thetaGrid/2. > 0 && thetaOffset < TMath::PiOver2(),
         "invalid ECAL barrel segmentation");
   const size_t nWheels = nRhoBinsECalEndCap.size();
   check(nWheels > 0 && nZBinsECalEndCap.size() == nWheels && offsetRhoECalEndCap.size() == nWheels &&
         gridSizeRhoECalEndCap.size() == nWheels && offsetZECalEndCap.size() == nWheels &&
         gridSizeZECalEndCap.size() == nWheels,
-        "the ECAL endcap segmentation constants must have one value per wheel");
+        "the ECAL endcap segmentation constants (ecal_endcap_n_rho_bins, ...) must have one value per wheel");
   for (const HCalSegmentation* seg : {&hcalBarrelSeg, &hcalEndcapSeg}) {
-    const std::string name = seg->endcap ? "hcalEndcap" : "hcalBarrel";
+    const std::string name = seg->endcap ? "hcal_endcap_" : "hcal_barrel_";
     const size_t nSections = seg->offsetR.size();
     check(nSections > 0 && seg->offsetZ.size() == nSections && seg->widthZ.size() == nSections,
-          name + "OffsetR, " + name + "OffsetZ and " + name + "WidthZ must have one value per section");
+          name + "offset_r_mm, " + name + "offset_z_mm and " + name + "width_z_mm must have one value per section");
     check(!seg->dRLayer.empty() && seg->numLayers.size() == nSections * seg->dRLayer.size(),
-          name + "NumLayers must have one value per section and layer thickness (" + name + "DRLayer)");
+          name + "num_layers must have one value per section and layer thickness (" + name + "dr_layer_mm)");
     int nLayersSeg = 0;
     for (int n : seg->numLayers)
       nLayersSeg += n;
-    check(nLayersSeg > 0, "no layers in " + name + "NumLayers");
-    check(seg->thetaGrid > 0 && seg->phiBins > 0, "invalid segmentation of the " + name);
+    check(nLayersSeg > 0, "no layers in " + name + "num_layers");
+    check(seg->thetaGrid > 0 && seg->phiBins > 0, "invalid segmentation in " + name + "*");
   }
   check(hcalBarrelSeg.offsetR.size() == 1, "the HCAL barrel must have one section");
   check(nPhiBinsMuon > 0 && thetaGridMuon > 0, "invalid muon tagger segmentation");
@@ -353,6 +343,7 @@ double DetectorGeometry::getR(double angle, double r_in, double L) {
 void DetectorGeometry::calcGeom() {
 
   // derived constants
+  rMax = rMin + thickness;
   zMin = -zMax;
   nLayers = layerLengths.size();
   gridPhi = TMath::TwoPi()/nModules;
@@ -360,6 +351,7 @@ void DetectorGeometry::calcGeom() {
   thetaMin = thetaOffset - thetaGrid/2.;
   nThetaBins = std::lround((TMath::Pi() - 2.*thetaMin) / thetaGrid);
   nWheelsECalEndCap = nRhoBinsECalEndCap.size();
+  nLayersECalEndCap = *std::max_element(nZBinsECalEndCap.begin(), nZBinsECalEndCap.end());
   // HCAL: the section and the radial range of each layer
   for (HCalSegmentation* seg : {&hcalBarrelSeg, &hcalEndcapSeg}) {
     seg->layerSection.clear();
