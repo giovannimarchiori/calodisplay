@@ -133,6 +133,11 @@ public:
   bool useG4geom = true;
   std::string geomFile = "data/ALLEGRO_o1_v03_noDCHcells.root";
   int detectorVersion = 3;
+  // JSON file with the constants of the geometry and of the readout (if
+  // empty, the default values for detectorVersion are used), and file to
+  // which the constants used are written (if not empty)
+  std::string constantsFile = "";
+  std::string constantsOutFile = "";
   // read the G4 geometry without the volumes that are never drawn from a
   // cache (see GeometryCache.h), writing it the first time
   bool useGeometryCache = true;

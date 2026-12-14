@@ -65,7 +65,8 @@ trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; echo "${s%"${s##*[![:spac
 generate() {
   local name=$1 runopts=$2
   # extra options
-  runopts="${runopts} --savehits --savecells --conformaltracks"
+  # runopts="${runopts} --savehits --savecells --conformaltracks"
+  runopts="${runopts} --savehits --savecells --tracks --nosim"
   echo "=== $name: producing $NEVENTS events with run.py $runopts"
   local stamp
   stamp=$(mktemp)

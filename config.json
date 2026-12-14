@@ -64,5 +64,5 @@
     "siWrapperBarrelDigis": "SiWrBDigis",
     "siWrapperEndcapDigis": "SiWrDDigis",
     "drawTracks": "true",
-    "tracks": "ConformalSiTracks"
+    "tracks": "FittedTracks"
 }

@@ -15,6 +15,7 @@
 /******************************************************************************/
 #include <TMath.h>
 #include <string>
+#include <variant>
 #include <vector>
 #include "Units.h"
 
@@ -24,46 +25,54 @@ public:
   /******************************************************************************/
   // GEOMETRICAL CONSTANTS
   // They should match the geometry used in the geometry file and the readout
-  // used to produce the event file
+  // used to produce the event file. The values below are the defaults (for
+  // ALLEGRO o1_v03), which can be replaced by those in a JSON file (see
+  // readConstants and the table of the keys in DetectorGeometry.cpp)
   /******************************************************************************/
   
   // magnetic field (only in barrel: outside it is assumed to be zero)
   // zmin, zmax = ECAL barrel zmin, zmax (EMBarrel_dz = BarECal_dz-CryoBarrelSide)
   // Rsol = BarCryoECal_rmax-CryoBarrelBackWarm-CryoBarrelBackCold
-  const double Bin = 2.;  // in Tesla, magnetic field for zmin<z<zmax, R<Rsol (default, can be changed with bField)
-  const double Bout = -1.;  // in Tesla, magnetic field for zmin<z<zmax, R>Rsol
+  double Bin = 2.;  // in Tesla, magnetic field for zmin<z<zmax, R<Rsol (default, can be changed with bField)
+  double Bout = -1.;  // in Tesla, magnetic field for zmin<z<zmax, R>Rsol
 
   // ECAL barrel
 
-  // z extension
-  const double zMin = -3100.*Units::mm;
-  const double zMax =  3100.*Units::mm;
+  // z extension (zMin = -zMax)
+  double zMax =  3100.*Units::mm;
+  double zMin = -zMax;
   
   // radial extension
-  const double rMin = 217.28*Units::cm;
-  const double rMax = 257.83*Units::cm;
+  double rMin = 217.28*Units::cm;
+  double rMax = 257.83*Units::cm;
 
-  // nominal radial thickness of layers in barrel
-  std::vector<double> drNom;
+  // length along the electrode of each layer: only the ratios matter, the
+  // lengths are rescaled so that their sum is the length of the electrode
+  // between rMin and rMax
+  std::vector<double> layerLengths;
   
-  // number of layers in barrel
+  // number of layers in barrel (size of layerLengths)
   int nLayers;
   
   // number of electrodes ECAL barrel
-  const int nModules = 1536;
+  int nModules = 1536;
   
   // inclination angle of electrodes in ECAL barrel
   double alpha = 50*TMath::Pi()/180.;
   
   // grid in theta
   // - size of cell
-  const double thetaGrid = 0.00981748/4;
+  double thetaGrid = 0.00981748/4;
 
-  // - theta of edge of first cell
-  const double thetaMin = 0.59027850 - thetaGrid/2.;
+  // - theta of centre of first cell
+  double thetaOffset = 0.59027850;
 
-  // - n(bins)
-  const int nThetaBins = 800;
+  // - theta of edge of first cell (thetaOffset - thetaGrid/2)
+  double thetaMin;
+
+  // - n(bins) from thetaMin to pi-thetaMin (the readout is symmetric around
+  //   pi/2), used to draw the grid of the readout
+  int nThetaBins;
 
   // merged cells in theta and modules direction
   std::vector<int> mergedCells_Theta = {4, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
@@ -73,98 +82,102 @@ public:
   // ECAL endcap
 
   // z extent
-  const double rMinEndCap = 350.0*Units::mm;
-  const double rMaxEndCap = 2900.0*Units::mm;
-  const double zMinEndCap = 3200.*Units::mm;
-  const double zMaxEndCap = 3850.*Units::mm;
+  double rMinEndCap = 350.0*Units::mm;
+  double rMaxEndCap = 2900.0*Units::mm;
+  double zMinEndCap = 3200.*Units::mm;
+  double zMaxEndCap = 3850.*Units::mm;
 
   // number of layers
-  const int nLayersECalEndCap = 10;
+  int nLayersECalEndCap = 10;
 
   // readout segmentation (FCCSWEndcapTurbine_k4geo): in each wheel, the cells
   // are bins of size gridSizeRho in rho starting from offsetRho, and of size
   // gridSizeZ in |z| starting from offsetZ (from ECalEndcaps_Turbine_o1_v03.xml:
   // offset_rho = EMECRminWheel<i>+EMECSupportTubeThickness, grid_size_rho =
   // EMECGridSizeRho<i>, offset_z = EMEC_z1, grid_size_z = EMECGridSizeZ<i>)
-  const int nWheelsECalEndCap = 3;
-  const std::vector<int> nRhoBinsECalEndCap = {10, 14, 34};
-  const std::vector<int> nZBinsECalEndCap = {10, 10, 10};
-  const std::vector<double> offsetRhoECalEndCap = {410.0*Units::mm, 774.2605*Units::mm, 1470.2352*Units::mm};
-  const std::vector<double> gridSizeRhoECalEndCap = {35.4260*Units::mm, 48.9982*Units::mm, 38.8166*Units::mm};
-  const std::vector<double> offsetZECalEndCap = {3260.0*Units::mm, 3260.0*Units::mm, 3260.0*Units::mm};
-  const std::vector<double> gridSizeZECalEndCap = {45.0*Units::mm, 45.0*Units::mm, 45.0*Units::mm};
+  // (nWheelsECalEndCap: size of the vectors)
+  int nWheelsECalEndCap;
+  std::vector<int> nRhoBinsECalEndCap = {10, 14, 34};
+  std::vector<int> nZBinsECalEndCap = {10, 10, 10};
+  std::vector<double> offsetRhoECalEndCap = {410.0*Units::mm, 774.2605*Units::mm, 1470.2352*Units::mm};
+  std::vector<double> gridSizeRhoECalEndCap = {35.4260*Units::mm, 48.9982*Units::mm, 38.8166*Units::mm};
+  std::vector<double> offsetZECalEndCap = {3260.0*Units::mm, 3260.0*Units::mm, 3260.0*Units::mm};
+  std::vector<double> gridSizeZECalEndCap = {45.0*Units::mm, 45.0*Units::mm, 45.0*Units::mm};
 
 
-  // HCAL barrel
+  // HCAL barrel and endcap: readout segmentation (FCCSWHCalPhiTheta_k4geo),
+  // with the parameters of the readout in the compact files
+  // (HCalBarrel_TileCal_v03.xml, HCalEndcaps_ThreeParts_TileCal_v03.xml):
+  // sections in z (one in the barrel, three in the endcap) from
+  // offsetZ - widthZ/2 to offsetZ + widthZ/2 (in the endcap, also mirrored at
+  // negative z), each with layers in rho, numbered consecutively over the
+  // sections (in each section, numLayers[section*N+i] layers of thickness
+  // dRLayer[i], with N the size of dRLayer, starting from offsetR[section]),
+  // and bins in theta and phi centred at offset + bin * grid size. As in the
+  // segmentation, in each layer the cell of a theta bin extends in z around
+  // r/tan(theta), with r the radius at the middle of the layer, up to half way
+  // to the neighbouring bins, and up to the limits of the section for the
+  // first and the last bins: the cells are not projective
+  struct HCalSegmentation
+  {
+    bool endcap;
+    std::vector<double> offsetR;
+    std::vector<double> offsetZ;
+    std::vector<double> widthZ;
+    std::vector<int> numLayers;
+    std::vector<double> dRLayer;
+    double thetaGrid;
+    double thetaOffset;
+    int phiBins;
+    double phiOffset;
+    // derived, by calcGeom: the section and the radial range of each layer
+    std::vector<int> layerSection;
+    std::vector<double> layerRMin;
+    std::vector<double> layerRMax;
+  };
+  HCalSegmentation hcalBarrelSeg = {
+    false, {2810.5*Units::mm}, {0.*Units::mm}, {5580.*Units::mm}, {4, 6, 3},
+    {50.*Units::mm, 100.*Units::mm, 200.*Units::mm}, 0.02218, 0.783406, 256, -TMath::Pi() + TMath::Pi()/256, {}, {}, {}};
+  HCalSegmentation hcalEndcapSeg = {
+    true, {3610.5*Units::mm, 2910.5*Units::mm, 360.5*Units::mm}, {3150.*Units::mm, 3650.*Units::mm, 4675.*Units::mm},
+    {500.*Units::mm, 500.*Units::mm, 1550.*Units::mm}, {5, 1, 0, 4, 3, 2, 4, 10, 8},
+    {100.*Units::mm, 150.*Units::mm, 250.*Units::mm}, 0.022180, 0.007106, 256, -TMath::Pi() + TMath::Pi()/256, {}, {}, {}};
 
-  // radial positions of layer boundaries
-  const std::vector<double> rHCal = {
-    281.05*Units::cm, 286.05*Units::cm, 291.05*Units::cm, 296.05*Units::cm, 301.05*Units::cm,
-    311.05*Units::cm, 321.05*Units::cm, 331.05*Units::cm, 341.05*Units::cm, 351.05*Units::cm,
-    361.05*Units::cm, 381.05*Units::cm, 401.05*Units::cm, 421.05*Units::cm};
-
-  // z: envelope up to +-280*cm
-  //    end plates between +-279.05 and +-279.55*cm
-  //    detector between -279.05cm and 279.05cm
-  const double zMaxHCal =  280.0*Units::cm;
-  const double zMinHCal = -280.0*Units::cm;
-  const double dzHCalEndPlate = -0.45*Units::cm; // distance of end plate from envelope
-  const double thicknessHCalEndPlate = 0.5*Units::cm; // thickness of endplate
-
-  // might have to shift offset by half grid size.. will check
-  const double thetaGridHCal = 0.02218;
-  const double thetaOffsetHCal = 0.783406;
-  const int nThetaBinsHCal = 72;
-  const int nPhiBinsHCal = 256;
-
-  // derived
-  const int nLayersHCal = rHCal.size()-1;
-  const double rMinHCal = rHCal[0];
-  const double rMaxHCal = rHCal[nLayersHCal];
-  const double thetaMinHCal = thetaOffsetHCal - thetaGridHCal/2.0;
-  const double thetaMaxHCal = thetaOffsetHCal + nThetaBinsHCal*thetaGridHCal;
-  const double gridPhiHCal = TMath::TwoPi()/nPhiBinsHCal;
-  const double phiMinHCal = -TMath::Pi();
-
-  // HCAL endcap
-
-  // readout segmentation (FCCSWHCalPhiTheta_k4geo, from
-  // HCalEndcaps_ThreeParts_TileCal_v03.xml): three sections in z, each with
-  // layers in rho, numbered consecutively over the sections (in each section,
-  // numLayersHCalEndCap[section][i] layers of thickness dRLayersHCalEndCap[i],
-  // starting from rMinHCalEndCapSections), and bins in theta and phi. In each
-  // layer, the cell of a theta bin extends in z around r/tan(theta) up to half
-  // way to the neighbouring bins, within the section
-  const int nLayersHCalEndCap = 37;
-  const std::vector<double> zMinHCalEndCapSections = {2900.*Units::mm, 3400.*Units::mm, 3900.*Units::mm};
-  const std::vector<double> zMaxHCalEndCapSections = {3400.*Units::mm, 3900.*Units::mm, 5450.*Units::mm};
-  // (inner radius of the section + face plate thickness + plate space)
-  const std::vector<double> rMinHCalEndCapSections = {3610.5*Units::mm, 2910.5*Units::mm, 360.5*Units::mm};
-  const std::vector<std::vector<int>> numLayersHCalEndCap = {{5, 1, 0}, {4, 3, 2}, {4, 10, 8}};
-  const std::vector<double> dRLayersHCalEndCap = {100.*Units::mm, 150.*Units::mm, 250.*Units::mm};
-  const double thetaGridHCalEndCap = 0.022180;
-  const double thetaOffsetHCalEndCap = 0.007106;
-  const int nPhiBinsHCalEndCap = 256;
+  // derived, by calcGeom
+  // HCAL barrel: radial positions of the layer boundaries, extent in z of the
+  // layers (zMinHCal = -zMaxHCal), grid in phi (phiMinHCal: lower edge of the
+  // first bin)
+  std::vector<double> rHCal;
+  int nLayersHCal;
+  double rMinHCal;
+  double rMaxHCal;
+  double zMinHCal;
+  double zMaxHCal;
+  int nPhiBinsHCal;
+  double gridPhiHCal;
+  double phiMinHCal;
+  // HCAL endcap: number of layers
+  int nLayersHCalEndCap;
 
   // muon tagger: radial layers in the barrel, layers in z in the endcaps
   // (MuonTaggerBarrelLayers and MuonTaggerEndcapLayers in MuonTaggerPhiTheta.xml)
-  const int nLayersMuonBarrel = 2;
-  const int nLayersMuonEndcap = 2;
+  int nLayersMuonBarrel = 2;
+  int nLayersMuonEndcap = 2;
   // extent of the barrel and of the endcaps (DectDimensions.xml)
-  const double rMinMuonBarrel = 4550.*Units::mm;
-  const double rMaxMuonBarrel = 5000.*Units::mm;
-  const double zMaxMuonBarrel = 6000.*Units::mm;
-  const double rMinMuonEndcap = 1100.*Units::mm;
-  const double rMaxMuonEndcap = 4500.*Units::mm;
-  const double zMinMuonEndcap = 5550.*Units::mm;
-  const double zMaxMuonEndcap = 6000.*Units::mm;
+  double rMinMuonBarrel = 4550.*Units::mm;
+  double rMaxMuonBarrel = 5000.*Units::mm;
+  double zMaxMuonBarrel = 6000.*Units::mm;
+  double rMinMuonEndcap = 1100.*Units::mm;
+  double rMaxMuonEndcap = 4500.*Units::mm;
+  double zMinMuonEndcap = 5550.*Units::mm;
+  double zMaxMuonEndcap = 6000.*Units::mm;
   // readout segmentation, the same in the barrel and the endcaps
   // (FCCSWGridPhiTheta_k4geo): bins in theta and phi, centred at
   // offset + i * grid size
-  const double thetaGridMuon = 0.0087266;
-  const double thetaOffsetMuon = 0.1047277;
-  const int nPhiBinsMuon = 704;
-  const double phiOffsetMuon = -TMath::Pi() + TMath::Pi() / nPhiBinsMuon;
+  double thetaGridMuon = 0.0087266;
+  double thetaOffsetMuon = 0.1047277;
+  int nPhiBinsMuon = 704;
+  double phiOffsetMuon = -TMath::Pi() + TMath::Pi() / nPhiBinsMuon;
   
   /******************************************************************************/
   // GEOMETRY HELPER FUNCTIONS AND DERIVED GEOMETRY PARAMETERS
@@ -190,7 +203,7 @@ public:
   double Ltot;
 
   // phi separation of modules
-  const double gridPhi = TMath::TwoPi()/nModules;
+  double gridPhi;
 
   // r for electrode length = L/2
   double rAvg;
@@ -205,16 +218,35 @@ public:
   // radial position of each layer
   std::vector<double> r;
   std::vector<double> dr;
-  // length of electrode along each layer (dRnom/cos(alpha))
+  // length of electrode along each layer (layerLengths rescaled to Ltot)
   std::vector<double> dL;
 
-  // constructor
-  DetectorGeometry(int version=2);
-  
+  // constructor: the default constants for the given version, replaced by
+  // those in constantsFile if not empty
+  // (version 2 = ECAL barrel with 12 layers, ALLEGRO o1_v02,
+  //  version 3 = ECAL barrel with 11 layers, ALLEGRO o1_v03 and o2_v01)
+  // throws std::runtime_error if constantsFile cannot be read or is not valid
+  DetectorGeometry(int version=2, const std::string& constantsFile="");
+
+  // replace the constants with those in a JSON file (an object of
+  // "key": "value" strings, values of vectors separated by spaces, lengths in
+  // mm, angles in rad, fields in T; keys starting with _ are ignored, the
+  // constants that are not in the file keep their values). Returns false,
+  // keeping all the constants, if the file cannot be read or a value is not
+  // valid. The derived parameters must then be recalculated with calcGeom
+  bool readConstants(const std::string& filename);
+
+  // write the constants to a JSON file in the format read by readConstants
+  bool writeConstants(const std::string& filename) const;
+
+  // check that the constants are consistent (e.g. vectors of the same size);
+  // returns false and prints the problems if not
+  bool checkConstants() const;
+
   // calculate derived parameters of geometry depending on the main ones
   // (such as radial/electrode length of each layer)
   // and print them to screen
-  void calcGeom(int version);
+  void calcGeom();
 
   bool isInECalBarrel(double rho, double z);
   bool isInECalEndCap(double rho, double z);
@@ -223,11 +255,17 @@ public:
   // readout segmentation; returns false if its wheel or bins are out of range
   bool ECalEndCapCellRhoZ(ULong_t cellID, double &rho, double &z, double &dRho, double &dZ) const;
 
-  // the boundaries in rho, z (signed) and phi of an HCAL endcap cell in the
-  // readout segmentation; returns false if its layer or theta bin are out of
-  // range
-  bool HCalEndCapCellBounds(ULong_t cellID, double &rhoMin, double &rhoMax, double &zMin, double &zMax,
-                            double &phiMin, double &phiMax) const;
+  // the boundaries in rho, z (signed) and phi of an HCAL barrel or endcap
+  // cell in the readout segmentation; returns false if the cell is not in the
+  // HCAL or its layer or theta bin are out of range
+  bool HCalCellBounds(ULong_t cellID, double &rhoMin, double &rhoMax, double &zMin, double &zMax,
+                      double &phiMin, double &phiMax) const;
+
+  // the boundaries in z of the cells of a layer of the HCAL barrel or endcap
+  // (for the endcap, those at positive z), from the highest to the lowest
+  // (the first and the last are the limits of the section), and the radial
+  // range of the layer; returns an empty vector if the layer is out of range
+  std::vector<double> HCalLayerCellEdges(const HCalSegmentation& seg, int layer, double &rhoMin, double &rhoMax) const;
 
   /******************************************************************************/
   // HELPER FUNCTIONS related to the readout
@@ -298,6 +336,24 @@ public:
   static ULong_t MuonEndcapLayer(ULong_t cellID);
 
 private:
+  // set the default constants for the given version
+  void setDefaults(int version);
+
+  // the range in z (signed) of the cell of a theta bin in a layer of the HCAL
+  // barrel or endcap; returns false if the theta bin is not in the layer
+  bool HCalThetaBinZRange(const HCalSegmentation& seg, int layer, int thetaBin, double &zMin, double &zMax) const;
+
+  // a constant that can be read from or written to a JSON file: its key,
+  // the member, and the factor to convert the value in the file to the
+  // internal units (Units::mm for lengths, 1 for the others)
+  struct ConstantEntry
+  {
+    std::string key;
+    std::variant<double*, int*, std::vector<double>*, std::vector<int>*> value;
+    double unit;
+  };
+  std::vector<ConstantEntry> constantEntries();
+
   // the cellID fields used by the functions above
   static CellIDField fSystem;
   static CellIDField fECalBarrelLayer, fECalBarrelModule, fECalBarrelTheta;

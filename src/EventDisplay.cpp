@@ -1160,7 +1160,6 @@ void EventDisplay::drawClusters(ClusterSet &set)
   const double thetaGrid = geomReader->thetaGrid;
   const double gridPhi = geomReader->gridPhi;
   const double phiMin = geomReader->phiMin;
-  const double thetaGridHCal = geomReader->thetaGridHCal;
   const double gridPhiHCal = geomReader->gridPhiHCal;
   const double phiMinHCal = geomReader->phiMinHCal;
 
@@ -1529,8 +1528,6 @@ void EventDisplay::drawClusters(ClusterSet &set)
       }
       rhophiID = {systemID, icl, layer, phiID};
       rhozID = {systemID, icl, layer, thetaID * 2 + (y_center > 0)};
-      r_in = geomReader->rHCal[layer];
-      r_out = geomReader->rHCal[layer + 1];
     }
     else if (systemID == DetectorGeometry::kECalEndcap)
     {
@@ -1647,56 +1644,12 @@ void EventDisplay::drawClusters(ClusterSet &set)
           // bs->BoxId(new TNamed(Form("Cell %lu", cellID), "Dong!"));
         }
       }
-      else if (systemID == DetectorGeometry::kHCalBarrel)
+      else if (systemID == DetectorGeometry::kHCalBarrel || systemID == DetectorGeometry::kHCalEndcap)
       {
-        // HCAL
-        float phiLow = phiMinHCal + gridPhiHCal * phiID;
-        float phiHigh = phiMinHCal + gridPhiHCal * (phiID + 1);
-        float thetaMin = theta_center - thetaGridHCal / 2.;
-        float thetaMax = theta_center + thetaGridHCal / 2.;
-
-        verts3D[0] = r_in * cos(phiLow);
-        verts3D[1] = r_in * sin(phiLow);
-        verts3D[2] = r_in / tan(thetaMin);
-
-        verts3D[3] = r_in * cos(phiHigh);
-        verts3D[4] = r_in * sin(phiHigh);
-        verts3D[5] = r_in / tan(thetaMin);
-
-        verts3D[6] = r_in * cos(phiHigh);
-        verts3D[7] = r_in * sin(phiHigh);
-        verts3D[8] = r_in / tan(thetaMax);
-
-        verts3D[9] = r_in * cos(phiLow);
-        verts3D[10] = r_in * sin(phiLow);
-        verts3D[11] = r_in / tan(thetaMax);
-
-        verts3D[12] = r_out * cos(phiLow);
-        verts3D[13] = r_out * sin(phiLow);
-        verts3D[14] = r_out / tan(thetaMin);
-
-        verts3D[15] = r_out * cos(phiHigh);
-        verts3D[16] = r_out * sin(phiHigh);
-        verts3D[17] = r_out / tan(thetaMin);
-
-        verts3D[18] = r_out * cos(phiHigh);
-        verts3D[19] = r_out * sin(phiHigh);
-        verts3D[20] = r_out / tan(thetaMax);
-
-        verts3D[21] = r_out * cos(phiLow);
-        verts3D[22] = r_out * sin(phiLow);
-        verts3D[23] = r_out / tan(thetaMax);
-
-        bs[icl]->AddBox(verts3D);
-        bs[icl]->DigitValue((int)(1000 * energy));
-        // bs->BoxId(new TNamed(Form("Cell %lu", cellID), "Dong!"));
-      }
-      else if (systemID == DetectorGeometry::kHCalEndcap)
-      {
-        // a sector of ring between two radii and two z planes, as the HCAL
-        // barrel cells with the z of thetaMin and thetaMax
+        // a sector of ring between two radii and two z planes, from the
+        // segmentation
         double rhoMin, rhoMax, zLow, zHigh, phiLow, phiHigh;
-        if (geomReader->HCalEndCapCellBounds(cellID, rhoMin, rhoMax, zLow, zHigh, phiLow, phiHigh))
+        if (geomReader->HCalCellBounds(cellID, rhoMin, rhoMax, zLow, zHigh, phiLow, phiHigh))
         {
           const double rs[2] = {rhoMin, rhoMax};
           for (int j = 0; j < 2; j++)
@@ -1752,8 +1705,6 @@ void EventDisplay::drawClusters(ClusterSet &set)
       layer = (int)DetectorGeometry::HCalBarrelLayer(cellID);
       thetaID = (int)DetectorGeometry::HCalBarrelThetaBin(cellID);
       rhozID = {system, icl, layer, thetaID * 2 + (cells.y[i] > 0)};
-      r_in = geomReader->rHCal[layer];
-      r_out = geomReader->rHCal[layer + 1];
     }
     else if (system == DetectorGeometry::kECalEndcap)
     {
@@ -1818,13 +1769,13 @@ void EventDisplay::drawClusters(ClusterSet &set)
                                            DetectorGeometry::ECalEndCapRhoBin(cellID), layer), "Dong!"));
       continue;
     }
-    if (system == DetectorGeometry::kHCalEndcap)
+    if (system == DetectorGeometry::kHCalBarrel || system == DetectorGeometry::kHCalEndcap)
     {
       // the cell is a rectangle in rho-z, from the segmentation
       double rhoMin, rhoMax, zLow, zHigh, phiLow, phiHigh;
-      if (!geomReader->HCalEndCapCellBounds(cellID, rhoMin, rhoMax, zLow, zHigh, phiLow, phiHigh))
+      if (!geomReader->HCalCellBounds(cellID, rhoMin, rhoMax, zLow, zHigh, phiLow, phiHigh))
       {
-        std::cout << "WARNING: HCAL endcap cell " << cellID << " outside of the segmentation, skipping cell" << std::endl;
+        std::cout << "WARNING: HCAL cell " << cellID << " outside of the segmentation, skipping cell" << std::endl;
         continue;
       }
       float sign = MathUtils::sign(y_center);
@@ -1847,11 +1798,6 @@ void EventDisplay::drawClusters(ClusterSet &set)
     {
       thetaMin = theta_center - thetaGrid * geomReader->mergedCells_Theta[layer] / 2.;
       thetaMax = theta_center + thetaGrid * geomReader->mergedCells_Theta[layer] / 2.;
-    }
-    else if (system == DetectorGeometry::kHCalBarrel)
-    {
-      thetaMin = theta_center - thetaGridHCal / 2.;
-      thetaMax = theta_center + thetaGridHCal / 2.;
     }
     else
       continue;
@@ -2128,14 +2074,17 @@ void EventDisplay::readConfiguration()
   CellEnergyThreshold = displayConfig.getFloatConfig("energyThresholdCells");
   showReadout = displayConfig.getBoolConfig("showReadout");
 
-  // calculate the geometry parameters
+  // calculate the geometry parameters, from the constants in constantsFile or
+  // the default ones for detectorVersion
   // detectorVersion: 2 = ECAL barrel with 12 layers (ALLEGRO o1_v02)
   //                  3 = ECAL barrel with 11 layers (ALLEGRO o1_v03, o2_v01)
   if (geomFile.find("o1_v03") != std::string::npos || geomFile.find("o2_v01") != std::string::npos)
     detectorVersion = 3;
   else
     detectorVersion = 2;
-  geomReader = std::make_unique<DetectorGeometry>(detectorVersion);
+  geomReader = std::make_unique<DetectorGeometry>(detectorVersion, constantsFile);
+  if (!constantsOutFile.empty() && !geomReader->writeConstants(constantsOutFile))
+    throw std::runtime_error("cannot write the geometry constants to " + constantsOutFile);
 }
 
 void EventDisplay::createMagneticField()
@@ -2284,8 +2233,14 @@ bool EventDisplay::buildG4Geometry()
   if (nLayersInGeom < 0)
     std::cout << "WARNING: could not find the ECAL barrel layers in the geometry, cannot check detectorVersion" << std::endl;
   else if (nLayersInGeom != geomReader->nLayers)
-    std::cout << "WARNING: geometry has " << nLayersInGeom << " ECAL barrel layers but detectorVersion "
-              << detectorVersion << " (from the geometry file name) assumes " << geomReader->nLayers << std::endl;
+  {
+    if (constantsFile.empty())
+      std::cout << "WARNING: geometry has " << nLayersInGeom << " ECAL barrel layers but detectorVersion "
+                << detectorVersion << " (from the geometry file name) assumes " << geomReader->nLayers << std::endl;
+    else
+      std::cout << "WARNING: geometry has " << nLayersInGeom << " ECAL barrel layers but the constants in "
+                << constantsFile << " have " << geomReader->nLayers << std::endl;
+  }
 
   if (not showFullDetector) {
     rMax = doHCal ? geomReader->rMaxHCal : geomReader->rMax;
@@ -2859,17 +2814,14 @@ void EventDisplay::drawRhoPhiReadout()
     hcalPhiReadout->SetLineWidth(5);
     double r1 = geomReader->rMinHCal;
     double r2 = geomReader->rMaxHCal;
-    for (int iLayer = 0; iLayer < geomReader->nLayersHCal; iLayer++)
+    for (int i = 0; i < geomReader->nPhiBinsHCal; i++)
     {
-      for (int i = 0; i < geomReader->nPhiBinsHCal; i++)
-      {
-        double phi = geomReader->phiMinHCal + i * geomReader->gridPhiHCal;
-        double x1 = r1 * cos(phi);
-        double y1 = r1 * sin(phi);
-        double x2 = r2 * cos(phi);
-        double y2 = r2 * sin(phi);
-        hcalPhiReadout->AddLine(x1, y1, 0., x2, y2, 0.);
-      }
+      double phi = geomReader->phiMinHCal + i * geomReader->gridPhiHCal;
+      double x1 = r1 * cos(phi);
+      double y1 = r1 * sin(phi);
+      double x2 = r2 * cos(phi);
+      double y2 = r2 * sin(phi);
+      hcalPhiReadout->AddLine(x1, y1, 0., x2, y2, 0.);
     }
     rhoPhiReadoutScene->AddElement(hcalPhiReadout);
     readout->AddElement(hcalPhiReadout);
@@ -3344,36 +3296,33 @@ void EventDisplay::drawRhoZReadout()
     readout->AddElement(muonGrid);
   }
 
-  // draw the HCAL readout segmentation in eta or theta (rho-z view)
+  // draw the HCAL readout segmentation in theta (rho-z view): in each layer,
+  // the boundaries in z of the cells (not projective, see
+  // DetectorGeometry::HCalSegmentation), in the barrel and (with doEndcaps)
+  // the endcaps, on both sides and above and below the beam axis
   if (doHCal)
   {
     TEveStraightLineSet *hcalRhoZReadout = new TEveStraightLineSet("HCAL theta readout");
     hcalRhoZReadout->SetLineColor(kViolet);
     hcalRhoZReadout->SetLineWidth(5);
-    for (int iTheta = 0; iTheta <= geomReader->nThetaBinsHCal; iTheta++)
+    auto addLayers = [&](const DetectorGeometry::HCalSegmentation &seg, int nLayers)
     {
-      double theta = geomReader->thetaMinHCal + iTheta * geomReader->thetaGridHCal;
-
-      double r1 = geomReader->rMinHCal;
-      double r2 = geomReader->rMaxHCal;
-      double z1 = r1 * cos(theta) / sin(theta);
-      double z2 = r2 * cos(theta) / sin(theta);
-      if (z1 < geomReader->zMaxHCal && z1 > geomReader->zMinHCal)
+      for (int iLayer = 0; iLayer < nLayers; iLayer++)
       {
-        if (z2 > geomReader->zMaxHCal)
+        double rhoMin, rhoMax;
+        for (double z : geomReader->HCalLayerCellEdges(seg, iLayer, rhoMin, rhoMax))
         {
-          z2 = geomReader->zMaxHCal;
-          r2 = z2 * sin(theta) / cos(theta);
+          for (double sideZ : seg.endcap ? std::vector<double>{z, -z} : std::vector<double>{z})
+          {
+            hcalRhoZReadout->AddLine(sideZ, rhoMin, 0., sideZ, rhoMax, 0.);
+            hcalRhoZReadout->AddLine(sideZ, -rhoMin, 0., sideZ, -rhoMax, 0.);
+          }
         }
-        if (z2 < geomReader->zMinHCal)
-        {
-          z2 = geomReader->zMinHCal;
-          r2 = z2 * sin(theta) / cos(theta);
-        }
-        hcalRhoZReadout->AddLine(z1, r1, 0., z2, r2, 0.);
-        hcalRhoZReadout->AddLine(z1, -r1, 0., z2, -r2, 0.);
       }
-    }
+    };
+    addLayers(geomReader->hcalBarrelSeg, geomReader->nLayersHCal);
+    if (doEndcaps)
+      addLayers(geomReader->hcalEndcapSeg, geomReader->nLayersHCalEndCap);
     rhoZReadoutScene->AddElement(hcalRhoZReadout);
     readout->AddElement(hcalRhoZReadout);
   }

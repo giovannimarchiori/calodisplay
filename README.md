@@ -92,6 +92,8 @@ calodisplay -g data/ALLEGRO_o1_v03_noDCHcells.root  -e data/allegro_o1_v03_evts_
 ```
 Execute with `calodisplay -h` to see available options:
 - `-g|--geometry <geomFile.root>`: ROOT file with the detector geometry
+- `--constants <constants.json>`: JSON file with the constants of the geometry and of the readout (default: `<geomFile>.constants.json`, if it exists; see [Detector geometry](#detector-geometry))
+- `--writeconstants <constants.json>`: write the constants of the geometry used to a JSON file
 - `-e|--events <eventFile.root>`: EDM4hep file with the events to display
 - `-c|--config <configFile.json>`: configuration file (default: `config.json`)
 - `-s|--skipEvents <nevents>`: number of the first event to display
@@ -110,7 +112,7 @@ What is drawn of the events (particles, tracks, hits, cells, clusters) is set in
 
 `calodisplay` can be run from any directory: relative paths of the configuration, geometry and field map files, and the icons, are looked up first in the current directory and then in the installation directory (`$CALODISPLAY_DIR`, set by `setup.sh`, or otherwise the parent of the directory containing the executable).
 
-The ECAL barrel layout is deduced from the name of the geometry file: names containing `o1_v03` or `o2_v01` correspond to the ECAL barrel with 11 layers, the others to the older version with 12 layers. A warning is printed if the number of layers in the geometry does not match.
+The constants of the geometry and of the readout (dimensions of the calorimeters, segmentation of the cells, ...) are read from a JSON file (see [Detector geometry](#detector-geometry)). Without it, the values in the code are used, which are those of ALLEGRO o1_v03; the ECAL barrel layout is then deduced from the name of the geometry file: names containing `o1_v03` or `o2_v01` correspond to the ECAL barrel with 11 layers, the others to the older version with 12 layers. A warning is printed if the number of layers in the geometry does not match.
 
 ### Running in a VNC session (hardware OpenGL with VirtualGL)
 Inside a VNC session, OpenGL applications use software rendering (Mesa llvmpipe), even if the machine has a GPU, and the display can be slow.
@@ -163,6 +165,16 @@ root
 gdmltoroot("../data/ALLEGRO_o1_v03_noDCHcells.gdml","../data/ALLEGRO_o1_v03_noDCHcells.root", "world")
 ```
 - for allegro_o1_v03, I had to remove from the gdml all DCH cells since they use a volume (G4TwistedTube) not available in ROOT. Note that the latest version (July 2026) uses a very detailed model of the vertex detector that is making the rendering pretty slow, so consider hiding the elements/show the envelope only/..
+
+The constants of the geometry and of the readout that are needed to draw the cells (dimensions of the calorimeters and of the muon tagger, layers, segmentation of the readout) are read from a JSON file, `<geomFile>.constants.json` next to the geometry file (e.g. `data/ALLEGRO_o1_v03_noDCHcells.constants.json` for `data/ALLEGRO_o1_v03_noDCHcells.root`), or the one given with `--constants`. It contains an object of `"key": "value"` strings, with lengths in mm, angles in rad and magnetic fields in T, and the values of vectors separated by spaces, e.g.
+```
+{
+  "ecalBarrelRMin": "2172.8",
+  "ecalBarrelMergedCellsTheta": "4 1 4 4 4 4 4 4 4 4 4",
+  ...
+}
+```
+The keys, and where their values come from in the description of the detector in k4geo, are listed in `DetectorGeometry::constantEntries` (`src/DetectorGeometry.cpp`); the keys starting with `_` are ignored. The constants that are not in the file keep the values in the code (a warning lists them), and the display does not start if a value is not valid or the constants are not consistent (e.g. if the number of ECAL barrel layers differs from that of the merging factors of the readout). `--writeconstants <file>` writes the constants used, e.g. to get a template with the values in the code.
 
 
 ## Code structure

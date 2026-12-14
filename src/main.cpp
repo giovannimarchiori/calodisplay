@@ -27,7 +27,7 @@ std::string usage(bool verbose = false)
 {
   EventDisplay aDisplay;
   std::string use = "Usage:\n\n";
-  use += "calodisplay [-h] [--nog4] [--fulldet] [--dohcal] [--doendcap] [--nocache] [--debug] [-g|--geometry <geomFile.root>] [-e|--events <eventFile.root>] [-c|--config <configFile.json>] [--set <key>=<value>] [-s|--skipEvents <nevents>]\n";
+  use += "calodisplay [-h] [--nog4] [--fulldet] [--dohcal] [--doendcap] [--nocache] [--debug] [-g|--geometry <geomFile.root>] [--constants <constants.json>] [--writeconstants <constants.json>] [-e|--events <eventFile.root>] [-c|--config <configFile.json>] [--set <key>=<value>] [-s|--skipEvents <nevents>]\n";
   use += "            [--screenshots <prefix> [--nevents <n>] [--views <views>] [--width <pixels>]\n";
   use += "            [--focus <cluster|track|track+cluster|all>[:<scale>]] [--camera <view>=<values>]]\n\n";
   use += "-h|--help           : print this help, with the default values of the options, and exit\n";
@@ -39,6 +39,11 @@ std::string usage(bool verbose = false)
   use += "                      from the geometry cache (slower, but all the volumes can be turned on in the browser)\n";
   use += "-g|--geometry <geomFile.root> : the G4 geometry of the detector (searched also in the installation\n";
   use += "                      directory)\n";
+  use += "--constants <constants.json> : the constants of the geometry and of the readout (dimensions,\n";
+  use += "                      segmentation, ...; searched also in the installation directory). Default:\n";
+  use += "                      <geomFile>.constants.json, with <geomFile> without .root, if it exists, otherwise\n";
+  use += "                      the values in the code (for ALLEGRO o1_v03)\n";
+  use += "--writeconstants <constants.json> : write the constants of the geometry used to a file\n";
   use += "-e|--events <eventFile.root> : the events to display (without it, only the detector is shown)\n";
   use += "-c|--config <configFile.json> : the configuration of the display (collections to draw, energy\n";
   use += "                      thresholds, ...; searched also in the installation directory)\n";
@@ -75,6 +80,22 @@ std::string usage(bool verbose = false)
     use += "\n";
   }
   return use;
+}
+
+// start the display; returns false if it fails (e.g. if the constants of the
+// geometry are not valid)
+bool startDisplay(EventDisplay& display, int skipEvents)
+{
+  try
+  {
+    display.startDisplay(skipEvents);
+  }
+  catch (const std::exception &x)
+  {
+    std::cerr << "ERROR: " << x.what() << std::endl;
+    return false;
+  }
+  return true;
 }
 
 int main(int argc, char *argv[])
@@ -257,6 +278,18 @@ int main(int argc, char *argv[])
         continue;
       }
 
+      else if (arg == "--constants" || arg == "--writeconstants")
+      {
+        if (i == args.size() - 1)
+          throw std::runtime_error("missing file after " + std::string(arg) + " option!");
+        i++;
+        if (arg == "--constants")
+          display.constantsFile = args[i];
+        else
+          display.constantsOutFile = args[i];
+        continue;
+      }
+
       else if (arg == "-e" || arg == "--events")
       {
         if (i == args.size() - 1)
@@ -317,6 +350,25 @@ int main(int argc, char *argv[])
     std::cerr << "G4 geometry file " << display.geomFile << " does not exist!!!" << std::endl;
     return EXIT_FAILURE;
   }
+  // the constants of the geometry: the file given, or the one next to the
+  // geometry file, if it exists
+  if (display.constantsFile != "")
+  {
+    display.constantsFile = PathUtils::findFile(display.constantsFile);
+    if (!std::filesystem::exists(display.constantsFile))
+    {
+      std::cerr << "Geometry constants file " << display.constantsFile << " does not exist!!!" << std::endl;
+      return EXIT_FAILURE;
+    }
+  }
+  else
+  {
+    std::string stem = display.geomFile;
+    if (stem.size() > 5 && stem.compare(stem.size() - 5, 5, ".root") == 0)
+      stem.resize(stem.size() - 5);
+    if (std::filesystem::exists(stem + ".constants.json"))
+      display.constantsFile = stem + ".constants.json";
+  }
   if (display.evtFile != "" && !std::filesystem::exists(display.evtFile))
   {
     std::cerr << "Event file " << display.evtFile << " does not exist!!!" << std::endl;
@@ -339,6 +391,7 @@ int main(int argc, char *argv[])
 
   // store event file and geom file in config
   displayConfig.setStringConfig("geometryFile", display.geomFile);
+  displayConfig.setStringConfig("geometryConstantsFile", display.constantsFile);
   displayConfig.setStringConfig("eventFile", display.evtFile);
   displayConfig.setStringConfig("configFile", configFile);
   
@@ -353,7 +406,8 @@ int main(int argc, char *argv[])
     // (not a TRint, which would quit at the end of the standard input, e.g.
     // when run from a script)
     TApplication *app = new TApplication("display", &argc, argv);
-    display.startDisplay(skipEvents);
+    if (!startDisplay(display, skipEvents))
+      return EXIT_FAILURE;
     display.saveScreenshots(screenshotPrefix, skipEvents, screenshotEvents, screenshotViews, screenshotWidth);
     app->Terminate(0);
   }
@@ -363,7 +417,8 @@ int main(int argc, char *argv[])
   // interrupts an allocation, e.g. during the long projection of the
   // geometry, the application hangs
   auto resizeHandler = std::signal(SIGWINCH, SIG_IGN);
-  display.startDisplay(skipEvents);
+  if (!startDisplay(display, skipEvents))
+    return EXIT_FAILURE;
   std::signal(SIGWINCH, resizeHandler);
   app->Run();
   return 0;
