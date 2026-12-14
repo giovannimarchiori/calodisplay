@@ -32,7 +32,11 @@ export CALODISPLAY_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # (and without an empty entry if the variable was not set)
 append_path() {
     local var=$1 dir=$2
-    local current=${!var}
+    if [ -n "$ZSH_VERSION" ]; then #if shell is zsh, avoid bashism
+        local current=${(P)var}
+    elif [ -n "$BASH_VERSION" ]; then
+        local current=${!var}
+    fi
     case ":${current}:" in
         *":${dir}:"*) ;;
         *) export "${var}=${current:+${current}:}${dir}" ;;
