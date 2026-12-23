@@ -4,7 +4,8 @@ util/gdmltoroot_C*
 src/DetectorGeometry_cpp*
 old_stuff
 *.root
+*.gdml
 *.pdf
 .vscode
 screenshots/*
-
+claude.txt
