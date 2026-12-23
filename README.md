@@ -88,7 +88,7 @@ source setup.sh
 
 Execute with e.g.
 ```
-calodisplay -g data/ALLEGRO_o1_v03_noDCHcells.root  -e data/allegro_o1_v03_evts_10_pdg_11_MomentumMinMax_10.0_10.0_GeV_ThetaMinMax_90.0_90.0_PhiMinMax_0_360_HCal_ON_digi_reco.root -c config.json --fulldet
+calodisplay -g data/ALLEGRO_o1_v03.root -e data/allegro_o1_v03_evts_10_pdg_11_MomentumMinMax_10.0_10.0_GeV_ThetaMinMax_90.0_90.0_PhiMinMax_0_360_HCal_ON_digi_reco.root -c config.json --fulldet
 ```
 Execute with `calodisplay -h` to see available options:
 - `-g|--geometry <geomFile.root>`: ROOT file with the detector geometry
@@ -118,7 +118,7 @@ The constants of the geometry and of the readout (dimensions of the calorimeters
 Inside a VNC session, OpenGL applications use software rendering (Mesa llvmpipe), even if the machine has a GPU, and the display can be slow.
 If the machine has a GPU and [VirtualGL](https://virtualgl.org) is installed and configured, run the event display with `vglrun` to render on the GPU:
 ```
-vglrun calodisplay -g data/ALLEGRO_o1_v03_noDCHcells.root -e <events.root> -c config.json --fulldet
+vglrun calodisplay -g data/ALLEGRO_o1_v03.root -e <events.root> -c config.json --fulldet
 ```
 Check that `vglrun glxinfo -B` reports the GPU as renderer.
 
@@ -156,17 +156,20 @@ The event file is a podio/EDM4hep ROOT file, e.g. produced by the ALLEGRO simula
 The geometry files contain all the volumes of the detector (about 850k for ALLEGRO o1_v03), but only a small fraction of them is drawn. To make the display start faster, the first time a geometry file is used with a given set of options (`--fulldet`, `--dohcal`, `--doendcap`), the volumes that can be drawn in one of the views are determined, and the geometry without the other volumes is saved in a cache file, `<geometry>.displaycache.root`, next to the geometry file (or in `~/.cache/calodisplay` if that directory is not writable). The following times the geometry is read from the cache: e.g. with `--fulldet` the startup time goes from about 60 s to about 10 s. The cache is rebuilt automatically when the geometry file changes or when the code that decides which volumes are drawn changes (identified by a hash of the functions that build and project the geometry and write the cache, of all the functions they use and of `src/GeometryCache.cpp`, computed by `scripts/geometry_code_version.sh` when calodisplay is compiled), and the cache file is compacted when the rebuilt entries have left too much unused space in it. With `--nocache`, the full geometry is read (and all the volumes can be turned on in the browser).
 
 To create the root file with the detector geometry (if that on the website is outdated):
-- create the GDML file from Geant4 with ddsim (do e.g. `ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v03/ALLEGRO_o1_v03.xml  --geometry.dumpGDML ALLEGRO_o1_v03.gdml --runType run`)
-- convert the GDML to ROOT with `util/gdmltoroot.C`:
+- create the GDML file from Geant4 with ddsim; the same dry run can write the constants of the geometry (see below), e.g.
+```
+ddsim --numberOfEvents 0 --enableGun --compactFile $K4GEO/FCCee/ALLEGRO/compact/ALLEGRO_o1_v04/ALLEGRO_o1_v04.xml --geometry.dumpGDML ALLEGRO_o1_v04.gdml --runType run > ALLEGRO_o1_v04_gdml.log 2>&1
+python $ALLEGRO/geometry/getGeometryNumbers.py --log ALLEGRO_o1_v04_gdml.log   # writes ALLEGRO_o1_v04.constants.json
+```
+- convert the GDML to ROOT with `util/gdml2eve.C` (it needs a display, and takes less than a minute):
 ```
 cd util
-root
-.L gdmltoroot.C+
-gdmltoroot("../data/ALLEGRO_o1_v03_noDCHcells.gdml","../data/ALLEGRO_o1_v03_noDCHcells.root", "world")
+root -l -q 'gdml2eve.C+("../data/ALLEGRO_o1_v04.gdml", "../data/ALLEGRO_o1_v04.root")'
 ```
-- for allegro_o1_v03, I had to remove from the gdml all DCH cells since they use a volume (G4TwistedTube) not available in ROOT. Note that the latest version (July 2026) uses a very detailed model of the vertex detector that is making the rendering pretty slow, so consider hiding the elements/show the envelope only/..
+  The constants file must be next to the root file, with the same name (without it, the default constants of ALLEGRO o1_v03 are used, or of o1_v02 if the name of the root file contains o1_v01 or o1_v02).
+- `util/gdmltoroot.C`, used before, is deprecated: it writes the same geometry, but it makes the polygons of each composite shape (e.g. the cells of the drift chamber and the blades of the ECAL endcap) once per placement instead of once per volume, so it takes more than 20 minutes for ALLEGRO o1_v04 and writes a file 10 times bigger. Because of this, the cells of the drift chamber had been removed from the GDML of ALLEGRO o1_v03 (`ALLEGRO_o1_v03_noDCHcells.root`, replaced by `ALLEGRO_o1_v03.root`, with the cells); with `util/gdml2eve.C` they can be kept. Note that the latest version (July 2026) uses a very detailed model of the vertex detector that is making the rendering pretty slow, so consider hiding the elements/show the envelope only/..
 
-The constants of the geometry and of the readout that are needed to draw the cells (dimensions of the calorimeters and of the muon tagger, layers, segmentation of the readout) are read from a JSON file, `<geomFile>.constants.json` next to the geometry file (e.g. `data/ALLEGRO_o1_v03_noDCHcells.constants.json` for `data/ALLEGRO_o1_v03_noDCHcells.root`), or the one given with `--constants`. It is written by `geometry/getGeometryNumbers.py` of the [ALLEGRO repository](https://github.com/HEP-FCC/ALLEGRO), from the log of the dry run of ddsim that writes the GDML file and from the compact files (see its `geometry/README.md`); the same file is used by the scripts of the noise of the ECAL barrel. It contains an object whose values are numbers or arrays of numbers, with the units given by the suffix of the keys (lengths in mm, angles in rad or, with the suffix `_deg`, in degrees, magnetic fields in T), e.g.
+The constants of the geometry and of the readout that are needed to draw the cells (dimensions of the calorimeters and of the muon tagger, layers, segmentation of the readout) are read from a JSON file, `<geomFile>.constants.json` next to the geometry file (e.g. `data/ALLEGRO_o1_v03.constants.json` for `data/ALLEGRO_o1_v03.root`), or the one given with `--constants`. It is written by `geometry/getGeometryNumbers.py` of the [ALLEGRO repository](https://github.com/HEP-FCC/ALLEGRO), from the log of the dry run of ddsim that writes the GDML file and from the compact files (see its `geometry/README.md`); the same file is used by the scripts of the noise of the ECAL barrel. It contains an object whose values are numbers or arrays of numbers, with the units given by the suffix of the keys (lengths in mm, angles in rad or, with the suffix `_deg`, in degrees, magnetic fields in T), e.g.
 ```
 {
   "ecal_active_rmin_mm": 2172.8,

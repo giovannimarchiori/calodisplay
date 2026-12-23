@@ -2086,12 +2086,12 @@ void EventDisplay::readConfiguration()
 
   // calculate the geometry parameters, from the constants in constantsFile or
   // the default ones for detectorVersion
-  // detectorVersion: 2 = ECAL barrel with 12 layers (ALLEGRO o1_v02)
-  //                  3 = ECAL barrel with 11 layers (ALLEGRO o1_v03, o2_v01)
-  if (geomFile.find("o1_v03") != std::string::npos || geomFile.find("o2_v01") != std::string::npos)
-    detectorVersion = 3;
-  else
+  // detectorVersion: 2 = ECAL barrel with 12 layers (ALLEGRO o1_v01, o1_v02)
+  //                  3 = ECAL barrel with 11 layers (ALLEGRO o1_v03, o1_v04, o2_v01)
+  if (geomFile.find("o1_v01") != std::string::npos || geomFile.find("o1_v02") != std::string::npos)
     detectorVersion = 2;
+  else
+    detectorVersion = 3;
   geomReader = std::make_unique<DetectorGeometry>(detectorVersion, constantsFile);
   if (!constantsOutFile.empty() && !geomReader->writeConstants(constantsOutFile))
     throw std::runtime_error("cannot write the geometry constants to " + constantsOutFile);

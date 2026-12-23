@@ -131,7 +131,7 @@ public:
 
   // G4 geometry file
   bool useG4geom = true;
-  std::string geomFile = "data/ALLEGRO_o1_v03_noDCHcells.root";
+  std::string geomFile = "data/ALLEGRO_o1_v03.root";
   int detectorVersion = 3;
   // JSON file with the constants of the geometry and of the readout (if
   // empty, the default values for detectorVersion are used), and file to

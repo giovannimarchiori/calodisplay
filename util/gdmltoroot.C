@@ -2,6 +2,9 @@
 // Convert GDML to ROOT (EVE)
 // author: Giovanni Marchiori (giovanni.marchiori@cern.ch)
 //
+// DEPRECATED: use gdml2eve.C, which writes the same geometry of the full
+// detector much faster (see README.md)
+//
 // Run with
 // root
 // .L gdmltoroot.C+
