@@ -57,6 +57,8 @@
 #include <TEveTrack.h>
 #include <TGLOrthoCamera.h>
 #include <TGLRnrCtx.h>
+#include <TGLScenePad.h>
+#include <TGLSceneBase.h>
 #include <TGLPerspectiveCamera.h>
 
 
@@ -89,6 +91,17 @@ std::string mainTrackerName(const std::string &collection)
     return "DCH";
   return "Main tracker";
 }
+
+// enable or disable the clipping of a GL scene by the clip object of the
+// viewer (TGLSceneBase has no setter for fDoClipCheck: it is set through a
+// pointer to the member, taken in a derived class, which can access it)
+struct SceneClipCheck : public TGLSceneBase
+{
+  static void Set(TGLSceneBase *scene, Bool_t check)
+  {
+    scene->*(&SceneClipCheck::fDoClipCheck) = check;
+  }
+};
 
 // bin of an ECAL endcap cell in the rho-z projection, from its wheel, rho bin,
 // side and sign of y (the cells on the two sides and above and below the beam
@@ -3487,6 +3500,9 @@ void EventDisplay::setInitialCamera()
   data[2]=0.;
   data[5] = data[5]*2;
   mainGLView->GetClipSet()->SetClipState(TGLClip::EType(2), data);
+  // the clip box cuts away a part of the detector, to see inside: the event
+  // is not clipped, so that what is in the cut part is still drawn
+  SceneClipCheck::Set(gEve->GetEventScene()->GetGLScene(), kFALSE);
   mainGLView->RefreshPadEditor(mainGLView);
   mainGLView->DoDraw();
 
