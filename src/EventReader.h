@@ -117,7 +117,6 @@ public:
 
   // particles and tracks
   Particles genParticles;
-  Particles simParticles;
   Tracks tracks;
 
   // hits and digis in the tracker

@@ -152,8 +152,6 @@ void EventReader::setBranches()
   // primary and secondary particles
   if (checkCollection("drawGenParticles", "genParticles", "PDG", collection))
     setParticles(genParticles, collection);
-  if (checkCollection("drawSimParticles", "simParticles", "PDG", collection))
-    setParticles(simParticles, collection);
 
   // reconstructed tracks
   if (checkCollection("drawTracks", "tracks", "trackStates_begin", collection))

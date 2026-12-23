@@ -15,7 +15,6 @@
 
 DisplayConfig::DisplayConfig() {
   setBoolConfig("drawGenParticles", true);
-  setBoolConfig("drawSimParticles", true);
   setBoolConfig("drawVertexHits", true);
   setBoolConfig("drawMainTrackerHits", true);
   setBoolConfig("drawECalBarrelHits", true);
@@ -46,7 +45,6 @@ DisplayConfig::DisplayConfig() {
   // print the field map on the terminal and draw it in field.pdf
   setBoolConfig("printFieldMap", false);
   setStringConfig("genParticles", "genParticles");
-  setStringConfig("simParticles", "SimParticlesSecondaries");
   setStringConfig("vertexInnerBarrelHits", "VertexInnerBarrelCollection");
   setStringConfig("vertexOuterBarrelHits", "VertexOuterBarrelCollection");
   setStringConfig("vertexEndcapHits", "VertexEndcapCollection");
