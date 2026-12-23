@@ -647,10 +647,6 @@ Long64_t DetectorGeometry::ReadField(const CellIDField& field, ULong_t cellID)
   return (Long64_t) value;
 }
 
-ULong_t DetectorGeometry::ReadNbitsAtPositionMFromCellID(int n, int m, ULong_t cellID) {
-  return ReadField({m, n}, cellID);
-}
-
 ULong_t DetectorGeometry::SystemID(ULong_t cellID) {
   return ReadField(fSystem, cellID);
 }

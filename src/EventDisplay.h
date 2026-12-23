@@ -142,18 +142,6 @@ public:
   // cache (see GeometryCache.h), writing it the first time
   bool useGeometryCache = true;
 
-  // merging along theta and module directions and drawing options
-  // std::string evtFile = "output_fullCalo_SimAndDigi_withTopoCluster_MagneticField_False_pMin_10000_MeV_ThetaMinMax_40_140_pdgId_11_pythiaFalse_NoiseFalse.root";
-  // std::string evtFile = "test.root";
-  // const std::vector<int> mergedCells_Theta = {4, 1, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4};
-  // const std::vector<int> mergedModules = {2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2};
-  // bool drawMergedCells = false;
-
-  // std::string evtFile = "output_fullCalo_SimAndDigi_withTopoCluster_MagneticField_False_pMin_10000_MeV_ThetaMinMax_40_140_pdgId_11_pythiaFalse_NoiseFalse_testmerge.root";
-  // const std::vector<int> mergedCells_Theta = {4, 8, 2, 1, 8, 4, 2, 1, 4, 2, 1, 8};
-  // const std::vector<int> mergedModules = {2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1};
-  // bool drawMergedCells = true;
-
   std::string evtFile = "";
 
   Int_t nEvents = 0; // Number of events in file
@@ -201,7 +189,7 @@ public:
   TEveTrackList *tracks = nullptr;
 
   // clusters: the graphic elements of the clusters of a type (topo or
-  // sliding window); the cells are drawn only for the ECAL and HCAL barrel
+  // sliding window)
   // final window of the sliding-window clusters: nTheta x nPhi towers of size
   // deltaTheta x deltaPhi, centred on the tower containing the cluster
   // position, with tower indices (thetaMax - theta)/deltaTheta and
@@ -340,9 +328,6 @@ public:
   // class methods
   /******************************************************************************/
 
-  // constructor - not needed, use compiler-generated one
-  // EventDisplay();
-
   // start event display
   void startDisplay(int initialEvent = 0);
 
@@ -426,27 +411,10 @@ public:
   void makeGui();
 
   // keep track of active GL viewer
-  // void onRhoPhiViewActivated();
-  // void onRhoZViewActivated();
-  // void on3DViewActivated();
   void onTabSelected(Int_t tab);
 
   // take a screenshot
   void takeScreenshot();
-
-  // find path marks for electron brem to make more realistic rendering of electron trajectories
-  std::vector<TEvePathMarkD> getElectronBremsstrahlungMarks(
-    unsigned int electronIndex,
-    const TTreeReaderArray<Int_t>& daughters,
-    const TTreeReaderArray<Int_t>& pdg,
-    const TTreeReaderArray<Double_t>& vx,
-    const TTreeReaderArray<Double_t>& vy,
-    const TTreeReaderArray<Double_t>& vz,
-    const TTreeReaderArray<Double_t>& px,
-    const TTreeReaderArray<Double_t>& py,
-    const TTreeReaderArray<Double_t>& pz,
-    const TTreeReaderArray<UInt_t>& daughters_begin,
-    const TTreeReaderArray<UInt_t>& daughters_end);
 
   std::vector<ElectronSegment> getElectronBremsstrahlungSegments(
     unsigned int electronIndex,
@@ -520,8 +488,6 @@ private:
     TEveElementList* list = nullptr;
     bool visibleByDefault = true;
     std::function<void(TEveElement*, SubDetector&)> handler;
-    // optionally
-    // DetectorType type;
   };
   std::vector<SubDetector> m_subDetectors;
 

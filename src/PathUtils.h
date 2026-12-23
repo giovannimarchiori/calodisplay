@@ -18,8 +18,6 @@ namespace PathUtils
   // the directory of the executable
   void setInstallDir(const char* argv0);
 
-  const std::string& installDir();
-
   // find a file distributed with calodisplay (icons, field map, geometry,
   // configuration): the path as given (absolute or relative to the current
   // directory) if it exists, otherwise relative to the installation directory.

@@ -516,7 +516,6 @@ void EventDisplay::drawParticles()
       TEveTrackPropagator *trkProp = particles->GetPropagator();
       trkProp->SetMagFieldObj(magField.get(), false);
       trkProp->SetMaxR(rMax);
-      // trkProp->SetMaxZ(geomReader->zMax);
       trkProp->SetMaxZ(geomReader->zMaxEndCap);
       trkProp->SetRnrReferences(false);
       trkProp->SetFitReferences(false);
@@ -533,7 +532,10 @@ void EventDisplay::drawParticles()
     {
       // keep only the final-state particles of the generator (status 1) and
       // the particles created in the simulation (status 0), not the
-      // intermediate particles of the generator (status > 1)
+      // intermediate particles of the generator (status > 1). So the photons
+      // of the pi0 decays are drawn by this loop: those of the pi0s of the
+      // generator have status 1, those of the pi0s created and decayed by
+      // Geant4 have status 0
       if ((*eventReader->genParticles.generatorStatus)[ip] > 1)
         continue;
 
@@ -637,8 +639,6 @@ void EventDisplay::drawParticles()
         // (2026-12-23)
         TEveTrackPropagator* prop = new TEveTrackPropagator(Form("propagator_%d", ip), "per-track propagator", magField.get(), false);
         prop->SetRnrReferences(false);
-        // use this if we add track marks to electrons
-        // prop->SetFitReferences(true);
         prop->SetFitReferences(false);
         double propMaxR = rMax;
         if ((std::sqrt(v[0]*v[0]+v[1]*v[1]) < rMax) && std::sqrt(x1*x1+y1*y1) < rMax) {
@@ -657,78 +657,8 @@ void EventDisplay::drawParticles()
                                     p, acos(pz / p), atan2(py, px),
                                     x1 / cm, y1 / cm, z1 / cm));
 
-
         particles->AddElement(track);
       }
-    /*
-    // if the particle is a pi0, also draw the two photons, and set the endpoint
-    // of the pi0 track
-    if ((pdgID == 111) && (displayConfig.getBoolConfig("drawSimParticles")))
-    {
-      bool decayVtxSet = false;
-      for (unsigned int i = 0; i < eventReader->simParticles.PDG->GetSize(); i++)
-      {
-        pdgID = (*eventReader->simParticles.PDG)[i];
-        // keep only photons
-        if (pdgID != 22)
-          continue;
-        // if ( (* eventReader->simParticles.generatorStatus)[i] != 1 ) continue;
-        px = (*eventReader->simParticles.momentum_x)[i];
-        py = (*eventReader->simParticles.momentum_y)[i];
-        pz = (*eventReader->simParticles.momentum_z)[i];
-        m = (*eventReader->simParticles.mass)[i];
-        p = sqrt(px * px + py * py + pz * pz);
-        float e = sqrt(p * p + m * m);
-        // std::cout << "p = "<< p << std::endl;
-        if (p < ParticleEnergyThreshold)
-          continue;
-
-        // std::cout << "PDG = "<< pdgID << std::endl;
-        t = (*eventReader->simParticles.time)[i];
-        x1 = (*eventReader->simParticles.vertex_x)[i] * mm;
-        y1 = (*eventReader->simParticles.vertex_y)[i] * mm;
-        z1 = (*eventReader->simParticles.vertex_z)[i] * mm;
-        double r1 = sqrt(x1 * x1 + y1 * y1);
-        // the two photons from a pi0 in the origin must come from small R
-        // TODO IMPROVE FOR DDSIM FILES - WHERE PARTICLES PARENTS ARE STORED!
-        if (r1 > 1.)
-          continue;
-        double sintheta = sqrt(px * px + py * py) / p;
-        x2 = x1 + px / p * rMax / sintheta;
-        y2 = y1 + py / p * rMax / sintheta;
-        z2 = z1 + pz / p * rMax / sintheta;
-        // double x2 = (* eventReader->simParticles.endpoint_x)[i] * mm;
-        // double y2 = (* eventReader->simParticles.endpoint_y)[i] * mm;
-        // double z2 = (* eventReader->simParticles.endpoint_z)[i] * mm;
-        // double r2 = sqrt(x2*x2+y2*y2);
-        // std::cout << "x1 y1 z1 x2 y2 z2 = "
-        //      << x1 << " " << y1 << " " << z1 << " "
-        //      << x2 << " " << y2 << " " << z2 << std::endl;
-        // set pi0 decay point
-        if (!decayVtxSet)
-        {
-          TEveVectorF v;
-          v[0] = x1;
-          v[1] = y1;
-          v[2] = z1;
-          TEvePathMark mark(TEvePathMark::kDecay, v);
-          track->AddPathMark(mark);
-          decayVtxSet = true;
-        }
-        TEveMCTrack mct;
-        mct.SetPdgCode(pdgID);
-        mct.SetMomentum(px, py, pz, sqrt(p * p + m * m));
-        mct.SetProductionVertex(x1, y1, z1, t);
-        TEveTrack *track = new TEveTrack(&mct, particles->GetPropagator());
-        track->SetAttLineAttMarker(particles);
-        track->SetElementTitle(Form("p = .3%f GeV\ntheta = %f\nphi = %f\nx = %f cm\ny = %f cm\nz= %f cm",
-                                    p, acos(pz / p), atan2(py, px),
-                                    x1 / cm, y1 / cm, z1 / cm));
-
-        particles->AddElement(track);
-      }
-    }
-    */
     }
     particles->MakeTracks();
   }
@@ -914,7 +844,7 @@ void EventDisplay::drawDigis()
         ULong_t module = geomReader->ECalEndCapModule(cellID);
         ULong_t rho = geomReader->ECalEndCapRhoBin(cellID);
         ULong_t z = geomReader->ECalEndCapZBin(cellID);
-        ULong_t layer = geomReader->ECalBarrelLayer(cellID);
+        ULong_t layer = geomReader->ECalEndCapLayer(cellID);
         ecalCells->fTooltips.push_back(Form("Energy = %.3f GeV, System = %lu, Side = %ld, Wheel = %lu, Layer = %lu, Module = %lu, rho = %lu, z = %lu", E, system, side, wheel, layer, module, rho, z));
       }
     }
@@ -1009,13 +939,9 @@ void EventDisplay::drawTracks()
       tracks = new TEveTrackList("tracks");
       TEveTrackPropagator *trkProp = tracks->GetPropagator();
       trkProp->SetMagFieldObj(magField.get(), false);
-      // trkProp->SetMaxR(rMax);
-      // trkProp->SetMaxZ(geomReader->zMaxEndCap);
-      // trkProp->SetMaxZ(10000.*mm);
       // the track states are drawn as a point set of each track, not as path
       // marks of the propagator (see below)
       trkProp->SetRnrReferences(false);
-      // trkProp->SetFitReferences(true);
       tracks->SetMainColor(kCyan);
       tracks->SetLineWidth(2.);
       tracks->SetLineStyle(5);
@@ -1094,7 +1020,6 @@ void EventDisplay::drawTracks()
         nhits[ih-hits_begin] = (*eventReader->tracks.subdetectorHitNumbers)[ih];
       }
 
-      // const int tsOrig=2; // which track state to use for track origin: 0=at other, 1=at IP, 2=at first hit, 3=at last hit, 4=at ECAL
       int tsOrig=1; // which track state to use for track origin: 0=at other, 1=at IP, 2=at first hit, 3=at last hit, 4=at ECAL
       // if the track has no state there, use the first one found along the
       // track (at first hit, at last hit, at ECAL, at other)
@@ -1139,10 +1064,6 @@ void EventDisplay::drawTracks()
         track->SetMarkerStyle(4);
         MarkerScaler::SetScaling(track, &trackPointMarkerScaling);
         for (int i=0; i<5; i++) {
-          if (i==tsOrig) {
-              if (debug) std::cout << "Skipping track state at location " << i << std::endl;
-              // continue;
-          }
           if (x[i]<-1e8) {
             if (debug) std::cout << "Skipping track state at location " << i << std::endl;
             continue;
@@ -1605,7 +1526,6 @@ void EventDisplay::drawClusters(ClusterSet &set)
     }
 
     float theta_center = atan2(r_center, z_center);
-    // float phi_center = atan2(y_center, x_center);
 
     // cluster cells in rho-z projection
     // skip clusters with energy below threshold
@@ -1614,15 +1534,11 @@ void EventDisplay::drawClusters(ClusterSet &set)
       // if cell ID (in rho-z) already inserted in map, sum energy of this cell
       if (cellEnergies_rhoz.count(rhozID))
       {
-        // debug
-        // std::cout << "Cell with layer, theta = " << layer << " " << thetaID << " already in map with energy " << cellEnergies_rhoz[rhozID] << " , adding energy " << energy << std::endl;
         cellEnergies_rhoz[rhozID] += energy;
       }
       // otherwise insert new cell in map
       else
       {
-        // debug
-        // std::cout << "Cell with layer, theta = " << layer << " " << thetaID << " NOT in map, inserting energy " << energy << std::endl;
         cellEnergies_rhoz[rhozID] = energy;
       }
       // if cell ID (in rho-phi) already inserted in map, sum energy of this cell
@@ -1632,14 +1548,11 @@ void EventDisplay::drawClusters(ClusterSet &set)
       }
       else if (cellEnergies_rhophi.count(rhophiID))
       {
-        // debug
-        // std::cout << "Cell with layer, module = " << layer << " " << moduleID << " already in map with energy " << cellEnergies_rhophi[rhophiID] << " , adding energy " << energy << std::endl;
         cellEnergies_rhophi[rhophiID] += energy;
       }
       // otherwise insert new cell in map
       else
       {
-        // std::cout << "Cell with layer, module = " << layer << " " << moduleID << " NOT in map, inserting energy " << energy << std::endl;
         cellEnergies_rhophi[rhophiID] = energy;
       }
     }
@@ -1692,7 +1605,6 @@ void EventDisplay::drawClusters(ClusterSet &set)
 
           bs[icl]->AddBox(verts3D);
           bs[icl]->DigitValue((int)(1000 * energy));
-          // bs->BoxId(new TNamed(Form("Cell %lu", cellID), "Dong!"));
         }
       }
       else if (systemID == DetectorGeometry::kECalEndcap)
@@ -1888,7 +1800,6 @@ void EventDisplay::drawClusters(ClusterSet &set)
     {
       int layer = key.layer;
       int moduleID = key.bin;
-      // std::cout << "cluster layer module = " << icl << " " << layer << " " << moduleID << std::endl;
       float r_in = geomReader->r[layer];
       float r_out = geomReader->r[layer + 1];
       double Lin = geomReader->getL(alpha, rMin, r_in);
@@ -1909,7 +1820,6 @@ void EventDisplay::drawClusters(ClusterSet &set)
         verts[2] = verts[5] = verts[8] = verts[11] = projectedEventDepth;
         qs_rhophi[icl]->AddQuad(verts);
         qs_rhophi[icl]->QuadValue((int)(1000 * energy));
-        // qs_rhophi[icl]->QuadId( new TNamed(Form("%s cell %lu", clusterType.c_str(), cellID), "Dong!"));
         qs_rhophi[icl]->QuadId(new TNamed(Form("%s %d cell L%d M%d", clusterType.c_str(), icl, layer, moduleID), "Dong!"));
       }
     }
@@ -1917,7 +1827,6 @@ void EventDisplay::drawClusters(ClusterSet &set)
     {
       int layer = key.layer;
       int phiID = key.bin;
-      // std::cout << "cluster layer module = " << icl << " " << layer << " " << moduleID << std::endl;
       float r_in = geomReader->rHCal[layer];
       float r_out = geomReader->rHCal[layer + 1];
       float phiLow = phiMinHCal + gridPhiHCal * phiID;
@@ -1976,7 +1885,6 @@ void EventDisplay::drawEvent(int event)
     float _py = (*eventReader->genParticles.momentum_y)[i];
     float _pz = (*eventReader->genParticles.momentum_z)[i];
     float _p = sqrt(_px * _px + _py * _py + _pz * _pz);
-    // std::cout << p << std::endl;
     if (_p == 0.)
       continue;
     if (_p > pmax)
@@ -2052,11 +1960,6 @@ void EventDisplay::drawEvent(int event)
   browser->SetStatusText(Form("Event %d loaded", eventId),0);
   updateEventEntries();
 }
-
-// do not implement, use compiler-generated one
-// EventDisplay::EventDisplay()
-// {
-// }
 
 void EventDisplay::startDisplay(int initialEvent)
 {
@@ -2215,7 +2118,6 @@ void EventDisplay::createMainWindow()
   browser->SetWindowName("FCC-ee ALLEGRO detector event display");
 
   // see palettes here: https://root.cern.ch/doc/master/classTColor.html
-  // gStyle->SetPalette(kAvocado);
   gStyle->SetPalette(kSienna);
 
   // palettes for the cluster cells in each view (the energies summed in the
@@ -2452,10 +2354,6 @@ bool EventDisplay::buildCalorimeters(TEveElement *world)
     for (TEveElement *a : matches3)
     {
       passives->AddElement(a);
-      // decrease transparency from 60 to 20
-      //  ((TEveGeoShape*) a)->SetMainTransparency(20);
-      //  do not draw individual constituents of passive elements
-      //  a->SetRnrSelfChildren(true, false);
     }
     newbath->AddElement(passives);
     ecalBarrelEl->RemoveElement(bath);
@@ -2519,10 +2417,6 @@ bool EventDisplay::buildCalorimeters(TEveElement *world)
     // do not draw envelope, only physical elements inside
     hcalBarrelEl->SetRnrSelfChildren(false, true);
 
-    // re = TPRegexp("HCalLayerVol*");
-    // hcalBarrelEl->FindChildren(matches, re);
-    // for (auto a : matches) a->SetRnrSelfChildren(true, false);
-
     // set transparency and number of segments in 2D projection of plate faces and steel
     {
       re = TPRegexp("HCal(\\w+)PlateVol(\\w+)");
@@ -2560,22 +2454,6 @@ bool EventDisplay::buildCalorimeters(TEveElement *world)
       // slow, don't do it!
       // instead, hide by default the single tiles because they are slow in 3D
       a->SetRnrSelfChildren(true, false);
-      /*
-      TPRegexp re2("HCalTileSequenceVol*");
-      TEveElement::List_t matches_tsv;
-      a->FindChildren(matches_tsv, re2);
-      for (TEveElement* tsv : matches_tsv)
-      {
-        ((TEveGeoShape*) tsv)->SetNSegments(256);
-        TPRegexp re3("HCalTileVol*");
-        TEveElement::List_t matches_tv;
-        tsv->FindChildren(matches_tv, re3);
-        for (TEveElement* tv : matches_tv)
-        {
-          ((TEveGeoShape*) tv)->SetNSegments(256);
-        }
-      }
-      */
     }
   }
 
@@ -2621,7 +2499,6 @@ void EventDisplay::buildSimplifiedGeometry()
   ecalbarrel->SetMainColor(kCyan);
   ecalbarrel->SetMainTransparency(90);
   ecalbarrel->SetNSegments(128);
-  // geom->AddElement(ecalbarrel);
   gEve->AddGlobalElement(ecalbarrel);
 
   // the ECAL barrel layers
@@ -2666,7 +2543,6 @@ void EventDisplay::buildSimplifiedGeometry()
     hcalbarrel->SetMainColor(kRed);
     hcalbarrel->SetMainTransparency(80);
     hcalbarrel->SetNSegments(128);
-    // geom->AddElement(hcalbarrel);
     gEve->AddGlobalElement(hcalbarrel);
 
     // the HCAL barrel layers
@@ -3846,114 +3722,6 @@ void EventDisplay::onTabSelected(Int_t tab)
 // other helpers
 /******************************************************************************/
 
-std::vector<TEvePathMarkD> EventDisplay::getElectronBremsstrahlungMarks(
-    unsigned int electronIndex,
-    const TTreeReaderArray<Int_t>& daughters,
-    const TTreeReaderArray<Int_t>& pdg,
-    const TTreeReaderArray<Double_t>& vx,
-    const TTreeReaderArray<Double_t>& vy,
-    const TTreeReaderArray<Double_t>& vz,
-    const TTreeReaderArray<Double_t>& px,
-    const TTreeReaderArray<Double_t>& py,
-    const TTreeReaderArray<Double_t>& pz,
-    const TTreeReaderArray<UInt_t>& daughters_begin,
-    const TTreeReaderArray<UInt_t>& daughters_end)
-{
-  std::vector<TEvePathMarkD> marks;
-  if(electronIndex >= pdg.GetSize()) return marks;
-  if(std::abs(pdg[electronIndex]) != 11)
-    return marks;
-
-  //
-  // Initial electron momentum and vertex
-  //
-  TVector3 electronMomentum(
-                            px[electronIndex],
-                            py[electronIndex],
-                            pz[electronIndex]);
-
-  TVector3 electronVertex(
-                          vx[electronIndex],
-                          vy[electronIndex],
-                          vz[electronIndex]);
-
-  //
-  // Find daughters
-  //
-  std::vector<unsigned int> photons;
-  bool hasElectronDaughter = false;
-  for(unsigned int i=daughters_begin[electronIndex];
-      i<daughters_end[electronIndex];
-      ++i)
-  {
-    if(i>=daughters.GetSize()) continue;
-
-    int child = daughters[i];
-    if(child < 0) continue;
-
-    unsigned int childIndex = static_cast<unsigned int>(child);
-    if(childIndex >= pdg.GetSize()) continue;
-
-    if(std::abs(pdg[childIndex]) == 11)
-      hasElectronDaughter = true;
-
-    if(pdg[childIndex] == 22)
-      photons.push_back(childIndex);
-  }
-
-
-  //
-  // If Geant produced a new electron particle,
-  // the daughter electron already has the correct
-  // momentum history.
-  //
-  if(hasElectronDaughter)
-    return marks;
-
-  if(photons.empty())
-    return marks;
-
-  //
-  // Sort photons along electron flight direction
-  //
-  TVector3 direction = electronMomentum.Unit();
-
-  std::sort(photons.begin(), photons.end(),
-            [&](unsigned int a, unsigned int b)
-            {
-              TVector3 va(vx[a], vy[a], vz[a]);
-              TVector3 vb(vx[b], vy[b], vz[b]);
-              double da = (va-electronVertex).Dot(direction);
-              double db = (vb-electronVertex).Dot(direction);
-              return da < db;
-            });
-
-  //
-  // Follow the electron momentum after each photon
-  //
-  TVector3 currentMomentum = electronMomentum;
-  for(unsigned int gamma : photons)
-  {
-    if(gamma >= static_cast<unsigned int>(px.GetSize()))
-      continue;
-    TVector3 photonMomentum(px[gamma], py[gamma], pz[gamma]);
-
-    //
-    // Bremsstrahlung:
-    // p_e(new) = p_e(old) - p_gamma
-    //
-    currentMomentum -= photonMomentum;
-    double p = currentMomentum.Mag();
-    if(p==0)
-      continue;
-
-    TEveVectorD position(vx[gamma]*mm, vy[gamma]*mm, vz[gamma]*mm);
-    TEveVectorD momentum(currentMomentum.X(), currentMomentum.Y(), currentMomentum.Z());
-    marks.emplace_back(TEvePathMarkD::kReference,position,momentum);
-  }
-  return marks;
-}
-
 std::vector<ElectronSegment> EventDisplay::getElectronBremsstrahlungSegments(
     unsigned int electronIndex,
     const TTreeReaderArray<Int_t>& daughters,
@@ -4025,7 +3793,6 @@ std::vector<ElectronSegment> EventDisplay::getElectronBremsstrahlungSegments(
   // the photon vertices; it must not own the field, which is shared)
   TEveTrackPropagator propagator;
   propagator.SetMagFieldObj(magField.get(), false);
-  // propagator.SetStepper(TEveTrackPropagator::kHelix);
 
   for(const auto& [dist, gamma] : photonsWithDist)
   {
@@ -4655,8 +4422,6 @@ void EventDisplay::addVertex(TEveElement* el, SubDetector& /*det*/)
     if (name.Contains("VertexBarrel") || name.Contains("VertexInnerBarrel"))
     {
       if (debug) std::cout << "Adding " << name << " to vertex barrel" << std::endl;
-      // barrel->AddElement(child);
-      // child->SetMainColor(kRed);
       // rather than the assembly we add directly the layers
       for (TEveElement::List_i itr2 = child->BeginChildren(); itr2 != child->EndChildren(); itr2++) {
         TEveElement *grandchild = *itr2;
@@ -4672,10 +4437,8 @@ void EventDisplay::addVertex(TEveElement* el, SubDetector& /*det*/)
         }
         else {
           // sensors are so thin that some of them are not drawn.
-          // tried this but it does not fix the problem..
-          //((TEveGeoShape *) grandchild)->SetMiniFrame(false);
-          //((TEveGeoShape *) grandchild)->SetDrawFrame(true);
-          //grandchild->SetRnrSelfChildren(true, false);
+          // (SetMiniFrame(false), SetDrawFrame(true) or drawing the
+          // children do not fix it)
         }
       }
     }

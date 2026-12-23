@@ -52,11 +52,6 @@ void PathUtils::setInstallDir(const char* argv0)
     installDirectory = fs::current_path().string();
 }
 
-const std::string& PathUtils::installDir()
-{
-  return installDirectory;
-}
-
 std::string PathUtils::findFile(const std::string& path)
 {
   if (path.empty() || fs::exists(path) || fs::path(path).is_absolute() || installDirectory.empty())

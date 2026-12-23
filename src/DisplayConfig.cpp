@@ -94,19 +94,6 @@ void DisplayConfig::print()
   std::cout << std::endl;
 }
 
-void DisplayConfig::writeToFile(std::string filename) {
-  // to stream DisplayConfig when it uses bool/string:
-  // TString json = TBufferJSON::ToJSON(this);
-  // to stream the configMap when a map is used:
-  TString json = TBufferJSON::ToJSON(&configMap, TBufferJSON::kMapAsObject);
-  json = json.ReplaceAll("{", "{\n  ");
-  json = json.ReplaceAll("\",", "\",\n ");
-  json = json.ReplaceAll("}", "\n}");
-  std::ofstream out(filename);
-  out << json.Data() << std::endl;
-  out.close();
-}
-
 bool DisplayConfig::readFromFile(std::string filename) {
   std::ifstream in(filename);
   if (!in) {
@@ -128,9 +115,8 @@ bool DisplayConfig::readFromFile(std::string filename) {
     std::cerr << "Cannot parse config file " << filename << " (malformed JSON?)" << std::endl;
     return false;
   }
-  // this one keeps only the values in the JSON
-  // configMap = *b;
-  // this one merges the values in the JSON with the defaults if not specified
+  // merge the values in the JSON with the defaults (the keys not in the JSON
+  // keep their default value)
   for (const auto& [key, value] : *b) {
     configMap[key] = value;
   }

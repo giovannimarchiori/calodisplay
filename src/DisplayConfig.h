@@ -20,7 +20,6 @@ public:
   void print();
   // returns false if the file cannot be read or parsed
   bool readFromFile(std::string filename);
-  void writeToFile(std::string filename);
 
   void setStringConfig(const std::string& key, const std::string& value) {
     configMap[key] = value;
