@@ -151,8 +151,10 @@ int ecalEndcapRhoZBin(ULong_t cellID, float y)
 }
 
 // version of the code that decides which volumes of the G4 geometry are drawn
-// (a hash of the functions listed in scripts/geometry_code_version.sh): the
-// geometry caches written by the other versions are rebuilt
+// (a hash of the functions that build and project the geometry and write the
+// cache, of the functions they use, and of GeometryCache.cpp, computed by
+// scripts/geometry_code_version.sh): the geometry caches written by the other
+// versions are rebuilt
 const std::string geometryCodeVersion = GEOMETRY_CODE_VERSION;
 
 // vertical legend of a palette, with the axis on the right of the colour bar,
