@@ -31,6 +31,8 @@ extern const MarkerScaling digiMarkerScaling;
 extern const MarkerScaling mergedCellsMarkerScaling;
 extern const MarkerScaling clusterCenterMarkerScaling;
 extern const MarkerScaling layerBarycenterMarkerScaling;
+extern const MarkerScaling trackPointMarkerScaling;
+extern const MarkerScaling trackStateMarkerScaling;
 
 extern bool overrideDetectorColors;
 

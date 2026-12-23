@@ -54,7 +54,8 @@ private:
 
 // size of the markers of a point set: its size in the detector, converted to
 // pixels with the zoom of each viewer, between a minimum and a maximum (in
-// marker size units, 5 pixels each, as in TAttMarker::SetMarkerSize)
+// marker size units, 5 pixels each, as in TAttMarker::SetMarkerSize). For the
+// crosses (marker styles 2, 3, 5 and 28) it is their full width
 struct MarkerScaling
 {
   Float_t sizeCm;

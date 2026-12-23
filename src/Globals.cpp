@@ -26,5 +26,9 @@ const MarkerScaling digiMarkerScaling = {1.0, 1.0, 2.0};
 const MarkerScaling mergedCellsMarkerScaling = {1.5, 1.5, 3.0};
 const MarkerScaling clusterCenterMarkerScaling = {4.0, 2.0, 5.0};
 const MarkerScaling layerBarycenterMarkerScaling = {2.0, 1.2, 3.0};
+const MarkerScaling trackPointMarkerScaling = {0.5, 0.5, 1.0};
+// full width of the crosses of the track states (without scaling, they are
+// 8 cm wide, as the path marks of the tracks)
+const MarkerScaling trackStateMarkerScaling = {2.0, 2.0, 4.0};
 
 bool overrideDetectorColors = true;

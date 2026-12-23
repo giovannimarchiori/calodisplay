@@ -156,7 +156,13 @@ bool MarkerScaler::apply(TEveElement *element)
     const MarkerScaling *scaling = original ? static_cast<const MarkerScaling *>(original->GetUserData()) : nullptr;
     if (scaling)
     {
-      const Float_t size = std::clamp(Float_t(scaling->sizeCm * fPixelsPerCm / 5.), scaling->minSize, scaling->maxSize);
+      Float_t size = std::clamp(Float_t(scaling->sizeCm * fPixelsPerCm / 5.), scaling->minSize, scaling->maxSize);
+      // the crosses (TGLUtil::RenderCrosses) are drawn in the units of the
+      // scene (cm), with a full width of 4 times the marker size, not in
+      // pixels as the points: convert their width in pixels to cm
+      const Style_t style = pointSet->GetMarkerStyle();
+      if (style == 2 || style == 3 || style == 5 || style == 28)
+        size *= 5. / (4. * fPixelsPerCm);
       if (std::fabs(pointSet->GetMarkerSize() - size) > 0.1 * size)
       {
         // only in this viewer (TEvePointSet::SetMarkerSize also sets it in

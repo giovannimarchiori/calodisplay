@@ -987,10 +987,9 @@ void EventDisplay::drawTracks()
       // trkProp->SetMaxR(rMax);
       // trkProp->SetMaxZ(geomReader->zMaxEndCap);
       // trkProp->SetMaxZ(10000.*mm);
-      trkProp->SetRnrReferences(true);
-      // the path marks of the track states in white (not to be confused with
-      // the yellow digis of the tracker around them)
-      trkProp->RefPMAtt().SetMarkerColor(kWhite);
+      // the track states are drawn as a point set of each track, not as path
+      // marks of the propagator (see below)
+      trkProp->SetRnrReferences(false);
       // trkProp->SetFitReferences(true);
       tracks->SetMainColor(kCyan);
       tracks->SetLineWidth(2.);
@@ -1113,6 +1112,7 @@ void EventDisplay::drawTracks()
         // add other track states (at last hit, at ECAL, and at other=2nd ECAL projection) references
         track->SetRnrPoints(true);
         track->SetMarkerStyle(4);
+        MarkerScaler::SetScaling(track, &trackPointMarkerScaling);
         for (int i=0; i<5; i++) {
           if (i==tsOrig) {
               if (debug) std::cout << "Skipping track state at location " << i << std::endl;
@@ -1137,6 +1137,32 @@ void EventDisplay::drawTracks()
       }
     }
     tracks->MakeTracks();
+
+    // the track states, as crosses in a point set of each track, and not as
+    // path marks of the propagator, so that their size follows the zoom of
+    // each view (see MarkerScaler): the path marks are drawn with the marker
+    // of the propagator, which is shared by the projected tracks. As for the
+    // path marks, only the states reached by the propagation are drawn. In
+    // white, not to be confused with the yellow digis of the tracker around
+    // them
+    for (TEveElement::List_i it = tracks->BeginChildren(); it != tracks->EndChildren(); ++it)
+    {
+      TEveTrack *track = dynamic_cast<TEveTrack *>(*it);
+      if (!track)
+        continue;
+      const TEveTrack::vPathMark_t &marks = track->RefPathMarks();
+      TEvePointSet *states = new TEvePointSet("track states");
+      states->SetElementTitle(Form("track states of %s", track->GetElementName()));
+      for (Int_t i = 0; i < track->GetLastPMIdx() && i < (Int_t)marks.size(); ++i)
+        if (marks[i].fType == TEvePathMarkD::kReference)
+          states->SetNextPoint(marks[i].fV.fX, marks[i].fV.fY, marks[i].fV.fZ);
+      states->SetMarkerStyle(2);
+      states->SetMarkerColor(kWhite);
+      // without scaling, the size of the path marks (crosses 8 cm wide)
+      states->SetMarkerSize(2);
+      MarkerScaler::SetScaling(states, &trackStateMarkerScaling);
+      track->AddElement(states);
+    }
   }
 }
 
