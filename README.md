@@ -18,7 +18,7 @@
 Calodisplay is a simple ALLEGRO event display, with an emphasis on the calorimeter system. The development of this tool started in early 2023 as a way of helping debugging the ECAL digitisation with the new segmentation classes under development.
 I became aware only later of existing event display tools. It is likely that those tools (e.g. DDEve) can - after proper customisation for the non projective ECAL cell geometry for instance - provide similar functionality as well as many more features with a more robust code.
 
-It works with ALLEGRO models o1_v03 and o2_v01 as of July 2026.
+It works with ALLEGRO models o1_v03, o1_v04 and o2_v01 as of December 2026.
 
 ## Screenshots
 
@@ -29,7 +29,7 @@ It works with ALLEGRO models o1_v03 and o2_v01 as of July 2026.
       <em>The ALLEGRO o1_v03 detector (3D view)</em>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="doc/electron_endcap_ev3_rhoz.png" alt="Electron in the endcap, rho-z view" width="100%"><br>
+      <img src="doc/electron_endcap_ev2_rhoz.png" alt="Electron in the endcap, rho-z view" width="100%"><br>
       <em>An electron in the endcap (rho-z view) - track and SW ECAL cluster</em>
     </td>
   </tr>
@@ -112,7 +112,7 @@ What is drawn of the events (particles, tracks, hits, cells, clusters) is set in
 
 `calodisplay` can be run from any directory: relative paths of the configuration, geometry and field map files, and the icons, are looked up first in the current directory and then in the installation directory (`$CALODISPLAY_DIR`, set by `setup.sh`, or otherwise the parent of the directory containing the executable).
 
-The constants of the geometry and of the readout (dimensions of the calorimeters, segmentation of the cells, ...) are read from a JSON file (see [Detector geometry](#detector-geometry)). Without it, the values in the code are used, which are those of ALLEGRO o1_v03; the ECAL barrel layout is then deduced from the name of the geometry file: names containing `o1_v03` or `o2_v01` correspond to the ECAL barrel with 11 layers, the others to the older version with 12 layers. A warning is printed if the number of layers in the geometry does not match.
+The constants of the geometry and of the readout (dimensions of the calorimeters, segmentation of the cells, ...) are read from a JSON file (see [Detector geometry](#detector-geometry)). Without it, the values in the code are used, which are those of ALLEGRO o1_v03; the ECAL barrel layout is then deduced from the name of the geometry file: names containing `o1_v01` or `o1_v02` correspond to the older version of the ECAL barrel with 12 layers, the others to the ECAL barrel with 11 layers. A warning is printed if the number of layers in the geometry does not match.
 
 ### Running in a VNC session (hardware OpenGL with VirtualGL)
 Inside a VNC session, OpenGL applications use software rendering (Mesa llvmpipe), even if the machine has a GPU, and the display can be slow.
