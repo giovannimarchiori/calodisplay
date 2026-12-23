@@ -25,6 +25,7 @@
 #include <TTimer.h>
 #include <TApplication.h>
 #include <TTimeStamp.h>
+#include <TDatabasePDG.h>
 
 // TG
 #include <TGButton.h>
@@ -90,6 +91,43 @@ std::string mainTrackerName(const std::string &collection)
   if (collection.find("DCH") != std::string::npos)
     return "DCH";
   return "Main tracker";
+}
+
+// names of the parents of the MC particle ip (e.g. "pi0" for the photons of a
+// pi0 decay), from the links to its parents, or an empty string if it has none.
+// A name that appears more than once is written with the number of times (the
+// hadrons of the fragmentation have all the partons of the string as parents,
+// e.g. "c_bar, u, g (x5)")
+std::string parentNames(const EventReader::Particles &particles, unsigned int ip)
+{
+  if (!particles.parents_begin || !particles.parents_end || !particles.parents_index)
+    return "";
+  const TTreeReaderArray<Int_t> &index = *particles.parents_index;
+  std::vector<std::pair<std::string, int>> counts; // in order of appearance
+  for (unsigned int k = (*particles.parents_begin)[ip]; k < (*particles.parents_end)[ip]; k++)
+  {
+    if (k >= index.GetSize() || index[k] < 0 || (size_t)index[k] >= particles.PDG->GetSize())
+      continue;
+    int pdg = (*particles.PDG)[index[k]];
+    TParticlePDG *pdgParticle = TDatabasePDG::Instance()->GetParticle(pdg);
+    std::string name = pdgParticle ? pdgParticle->GetName() : std::to_string(pdg);
+    auto it = std::find_if(counts.begin(), counts.end(),
+                           [&name](const auto &count) { return count.first == name; });
+    if (it == counts.end())
+      counts.emplace_back(name, 1);
+    else
+      it->second++;
+  }
+  std::string names;
+  for (const auto &count : counts)
+  {
+    if (!names.empty())
+      names += ", ";
+    names += count.first;
+    if (count.second > 1)
+      names += " (x" + std::to_string(count.second) + ")";
+  }
+  return names;
 }
 
 // enable or disable the clipping of a GL scene by the clip object of the
@@ -539,6 +577,12 @@ void EventDisplay::drawParticles()
       if ((*eventReader->genParticles.generatorStatus)[ip] > 1)
         continue;
 
+      // the parents in the tooltip (e.g. "parent = pi0" for a photon of a pi0)
+      std::string parents = parentNames(eventReader->genParticles, ip);
+      std::string parentTitle;
+      if (!parents.empty())
+        parentTitle = (parents.find(',') == std::string::npos ? "\nparent = " : "\nparents = ") + parents;
+
       float m = (*eventReader->genParticles.mass)[ip];
       float px = (*eventReader->genParticles.momentum_x)[ip];
       float py = (*eventReader->genParticles.momentum_y)[ip];
@@ -618,9 +662,9 @@ void EventDisplay::drawParticles()
           prop->SetFitReferences(false);
           TEveTrack* segTrack = new TEveTrack(&mctSegment, prop);
           segTrack->SetAttLineAttMarker(particles);
-          segTrack->SetElementTitle(Form("pSeg = %.3f GeV\ntheta = %f\nphi = %f\nx = %f cm\ny = %f cm\nz= %f cm",
+          segTrack->SetElementTitle(Form("pSeg = %.3f GeV\ntheta = %f\nphi = %f\nx = %f cm\ny = %f cm\nz= %f cm%s",
                                       pSeg, acos(pzSeg / pSeg), atan2(pySeg, pxSeg),
-                                      xSeg / cm, ySeg / cm, zSeg / cm));
+                                      xSeg / cm, ySeg / cm, zSeg / cm, parentTitle.c_str()));
           particles->AddElement(segTrack);
         }
       }
@@ -653,9 +697,9 @@ void EventDisplay::drawParticles()
 
         TEveTrack *track = new TEveTrack(&mct, prop);
         track->SetAttLineAttMarker(particles);
-        track->SetElementTitle(Form("p = %.3f GeV\ntheta = %f\nphi = %f\nx = %f cm\ny = %f cm\nz= %f cm",
+        track->SetElementTitle(Form("p = %.3f GeV\ntheta = %f\nphi = %f\nx = %f cm\ny = %f cm\nz= %f cm%s",
                                     p, acos(pz / p), atan2(py, px),
-                                    x1 / cm, y1 / cm, z1 / cm));
+                                    x1 / cm, y1 / cm, z1 / cm, parentTitle.c_str()));
 
         particles->AddElement(track);
       }
