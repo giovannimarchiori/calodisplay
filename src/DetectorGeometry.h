@@ -104,6 +104,13 @@ public:
   std::vector<double> gridSizeRhoECalEndCap = {35.4260*Units::mm, 48.9982*Units::mm, 38.8166*Units::mm};
   std::vector<double> offsetZECalEndCap = {3260.0*Units::mm, 3260.0*Units::mm, 3260.0*Units::mm};
   std::vector<double> gridSizeZECalEndCap = {45.0*Units::mm, 45.0*Units::mm, 45.0*Units::mm};
+  // in phi, the cells are the modules (mergedModules unit cells, one blade
+  // each, of the nUnitCells of the wheel), between two blades, which are
+  // planes inclined by bladeAngle with respect to the z axis (EMECBladeAngle<i>,
+  // EMECnUnitCells<i>, mergedModules of the readout)
+  std::vector<double> bladeAngleECalEndCap = {49.*TMath::DegToRad(), 49.*TMath::DegToRad(), 49.*TMath::DegToRad()};
+  std::vector<int> nUnitCellsECalEndCap = {384, 720, 1360};
+  std::vector<int> mergedModulesECalEndCap = {1, 1, 1};
 
 
   // HCAL barrel and endcap: readout segmentation (FCCSWHCalPhiTheta_k4geo),
@@ -255,6 +262,13 @@ public:
   // the centre in rho and z (signed) and the size of an ECAL endcap cell in the
   // readout segmentation; returns false if its wheel or bins are out of range
   bool ECalEndCapCellRhoZ(ULong_t cellID, double &rho, double &z, double &dRho, double &dZ) const;
+
+  // the 8 corners (x, y, z) of an ECAL endcap cell in the readout segmentation,
+  // in the order of TEveBoxSet::AddBox (at the inner and then at the outer
+  // radius), with the phi of FCCSWEndcapTurbine_k4geo::getGlobalPhi: the side
+  // faces are the planes of the blades at the edges of the module; returns
+  // false if its wheel or bins are out of range
+  bool ECalEndCapCellCorners(ULong_t cellID, float corners[24]) const;
 
   // the boundaries in rho, z (signed) and phi of an HCAL barrel or endcap
   // cell in the readout segmentation; returns false if the cell is not in the

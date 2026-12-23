@@ -98,7 +98,9 @@ std::vector<DetectorGeometry::ConstantEntry> DetectorGeometry::constantEntries()
     // ECAL endcap: EMEC_inner_radius, EMEC_outer_radius, EMEC_min_z,
     // EMEC_max_z; EMECNumReadoutRhoLayersWheel<i>,
     // EMECNumReadoutZLayersWheel<i>, readout ECalEndcapTurbine (offset_rho,
-    // grid_size_rho, offset_z, grid_size_z), one value per wheel
+    // grid_size_rho, offset_z, grid_size_z), EMECBladeAngle<i>,
+    // EMECnUnitCells<i>, readout ECalEndcapTurbine (mergedModules), one value
+    // per wheel
     {"ecal_endcap_rmin_mm", &rMinEndCap, mm},
     {"ecal_endcap_rmax_mm", &rMaxEndCap, mm},
     {"ecal_endcap_zmin_mm", &zMinEndCap, mm},
@@ -109,6 +111,9 @@ std::vector<DetectorGeometry::ConstantEntry> DetectorGeometry::constantEntries()
     {"ecal_endcap_grid_size_rho_mm", &gridSizeRhoECalEndCap, mm},
     {"ecal_endcap_offset_z_mm", &offsetZECalEndCap, mm},
     {"ecal_endcap_grid_size_z_mm", &gridSizeZECalEndCap, mm},
+    {"ecal_endcap_blade_angle_deg", &bladeAngleECalEndCap, deg},
+    {"ecal_endcap_n_unit_cells", &nUnitCellsECalEndCap, 1.},
+    {"ecal_endcap_merged_modules", &mergedModulesECalEndCap, 1.},
     // HCAL barrel and endcap: readouts HCalBarrelReadout and HCalEndcapReadout
     // (offset_r, offset_z, width_z, numLayers, dRlayer, grid_size_theta,
     // offset_theta, phi_bins, offset_phi)
@@ -282,8 +287,13 @@ bool DetectorGeometry::checkConstants() const {
   const size_t nWheels = nRhoBinsECalEndCap.size();
   check(nWheels > 0 && nZBinsECalEndCap.size() == nWheels && offsetRhoECalEndCap.size() == nWheels &&
         gridSizeRhoECalEndCap.size() == nWheels && offsetZECalEndCap.size() == nWheels &&
-        gridSizeZECalEndCap.size() == nWheels,
+        gridSizeZECalEndCap.size() == nWheels && bladeAngleECalEndCap.size() == nWheels &&
+        nUnitCellsECalEndCap.size() == nWheels && mergedModulesECalEndCap.size() == nWheels,
         "the ECAL endcap segmentation constants (ecal_endcap_n_rho_bins, ...) must have one value per wheel");
+  for (size_t i = 0; i < nUnitCellsECalEndCap.size() && i < mergedModulesECalEndCap.size(); i++)
+    check(nUnitCellsECalEndCap[i] > 0 && mergedModulesECalEndCap[i] > 0, "invalid ECAL endcap segmentation in phi");
+  for (double angle : bladeAngleECalEndCap)
+    check(angle > 0 && angle < TMath::Pi(), "invalid ECAL endcap blade angle");
   for (const HCalSegmentation* seg : {&hcalBarrelSeg, &hcalEndcapSeg}) {
     const std::string name = seg->endcap ? "hcal_endcap_" : "hcal_barrel_";
     const size_t nSections = seg->offsetR.size();
@@ -795,6 +805,43 @@ bool DetectorGeometry::ECalEndCapCellRhoZ(ULong_t cellID, double &rho, double &z
   dZ = gridSizeZECalEndCap[wheel];
   rho = offsetRhoECalEndCap[wheel] + (rhoBin + 0.5) * dRho;
   z = (ECalEndCapSide(cellID) > 0 ? 1. : -1.) * (offsetZECalEndCap[wheel] + (zBin + 0.5) * dZ);
+  return true;
+}
+
+bool DetectorGeometry::ECalEndCapCellCorners(ULong_t cellID, float corners[24]) const {
+  ULong_t wheel = ECalEndCapWheel(cellID);
+  double rho, z, dRho, dZ;
+  if (!ECalEndCapCellRhoZ(cellID, rho, z, dRho, dZ))
+    return false;
+  // as in FCCSWEndcapTurbine_k4geo::getGlobalPhi: at a distance zFromCent in
+  // |z| from the centre of the wheel, the blade is displaced by
+  // y = zFromCent * cot(bladeAngle) perpendicularly to the radial direction of
+  // its centre; at the side -1, phi -> -phi (and z -> -z)
+  const double dPhi = 2. * TMath::Pi() * mergedModulesECalEndCap[wheel] / nUnitCellsECalEndCap[wheel];
+  const double phiCent = (ECalEndCapModule(cellID) + 0.5) * dPhi;
+  const double zCentre = offsetZECalEndCap[wheel] + nZBinsECalEndCap[wheel] * gridSizeZECalEndCap[wheel] / 2.;
+  const double cotBlade = 1. / std::tan(bladeAngleECalEndCap[wheel]);
+  const double sign = (z > 0) ? 1. : -1.;
+  const double absZ[2] = {std::fabs(z) + dZ / 2., std::fabs(z) - dZ / 2.};
+  const double rhos[2] = {rho - dRho / 2., rho + dRho / 2.};
+  const double phiEdges[2] = {phiCent - dPhi / 2., phiCent + dPhi / 2.};
+  // for each radius, the corners (phi low, |z| high), (phi high, |z| high),
+  // (phi high, |z| low), (phi low, |z| low)
+  const int iPhi[4] = {0, 1, 1, 0};
+  const int iZ[4] = {0, 0, 1, 1};
+  for (int j = 0; j < 2; j++)
+    for (int k = 0; k < 4; k++)
+    {
+      const double y = (absZ[iZ[k]] - zCentre) * cotBlade;
+      if (std::fabs(y) >= rhos[j])
+        return false;
+      const double x = std::sqrt(rhos[j] * rhos[j] - y * y);
+      const double phi = phiEdges[iPhi[k]];
+      float *v = corners + 12 * j + 3 * k;
+      v[0] = x * std::cos(phi) - y * std::sin(phi);
+      v[1] = sign * (x * std::sin(phi) + y * std::cos(phi));
+      v[2] = sign * absZ[iZ[k]];
+    }
   return true;
 }
 

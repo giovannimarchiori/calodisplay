@@ -1518,7 +1518,7 @@ void EventDisplay::drawClusters(ClusterSet &set)
     // for 2D projections, identify the projected cell by
     // ECAL: layer-theta for rho-z, layer-module for rho-phi
     // HCAL: layer-theta for rho-z, layer-phi for rho-phi
-    // ECAL endcap: z bin (the layer) and rho bin for rho-z, not drawn in rho-phi and 3D
+    // ECAL endcap: z bin (the layer) and rho bin for rho-z, not drawn in rho-phi
     // HCAL endcap: layer-theta for rho-z, not drawn in rho-phi
     // (in rho-z also the sign of y, as the cells above and below the beam
     // axis are drawn separately)
@@ -1559,7 +1559,7 @@ void EventDisplay::drawClusters(ClusterSet &set)
     {
       layer = (int)DetectorGeometry::ECalEndCapZBin(cellID);
       rhozID = {systemID, icl, layer, ecalEndcapRhoZBin(cellID, y_center)};
-      inRhoPhi = in3D = false;
+      inRhoPhi = false;
     }
     else if (systemID == DetectorGeometry::kHCalEndcap)
     {
@@ -1668,6 +1668,16 @@ void EventDisplay::drawClusters(ClusterSet &set)
           bs[icl]->AddBox(verts3D);
           bs[icl]->DigitValue((int)(1000 * energy));
           // bs->BoxId(new TNamed(Form("Cell %lu", cellID), "Dong!"));
+        }
+      }
+      else if (systemID == DetectorGeometry::kECalEndcap)
+      {
+        // between two radii, two z planes and the planes of the blades at the
+        // edges of the module, from the segmentation
+        if (geomReader->ECalEndCapCellCorners(cellID, verts3D))
+        {
+          bs[icl]->AddBox(verts3D);
+          bs[icl]->DigitValue((int)(1000 * energy));
         }
       }
       else if (systemID == DetectorGeometry::kHCalBarrel || systemID == DetectorGeometry::kHCalEndcap)
