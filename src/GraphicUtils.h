@@ -30,11 +30,13 @@ public:
   Bool_t MouseEnter(TGLOvlSelectRecord & /*rec*/);
 };
 
-// text label in a GL viewer, with unicode text (e.g. greek letters and
-// superscripts, which TGLAnnotation cannot draw), in a font that has them.
-// It is drawn like a TGLAnnotation without box: posx, posy ([0, 1]) is the
-// top-left corner of the text, size its height as a fraction of the viewer
-// height
+// text label in a GL viewer, with unicode text (e.g. greek letters, which
+// TGLAnnotation cannot draw), in a font that has them, and with subscripts
+// and superscripts written as in TLatex (e.g. K^{0}_{L}), drawn with a smaller
+// font (a subscript right after a superscript, or the opposite, is drawn
+// under it). It is drawn like a TGLAnnotation without box: posx, posy ([0, 1])
+// is the top-left corner of the text, size its height as a fraction of the
+// viewer height
 class TGLTextLabel : public TGLOverlayElement
 {
 public:
@@ -50,6 +52,8 @@ private:
   Float_t fPosY;
   Float_t fTextSize;
   TGLFont fFont;
+  // font of the subscripts and superscripts
+  TGLFont fScriptFont;
 };
 
 // size of the markers of a point set: its size in the detector, converted to

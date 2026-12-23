@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 #ifdef __APPLE__
 // OpenGL is deprecated on macOS (but still available, and used by ROOT)
 #define GL_SILENCE_DEPRECATION
@@ -45,6 +46,44 @@ Bool_t TGLConstAnnotation::MouseEnter(TGLOvlSelectRecord & /*rec*/)
 {
   fActive = kFALSE;
   return kTRUE;
+}
+
+namespace
+{
+// part of the text of a label: normal text (script 0), subscript (-1) or
+// superscript (+1)
+struct TextPart
+{
+  std::wstring text;
+  int script;
+};
+
+// split a text in normal text, subscripts _{...} and superscripts ^{...}
+std::vector<TextPart> splitScripts(const std::wstring &text)
+{
+  std::vector<TextPart> parts;
+  std::wstring normal;
+  for (size_t i = 0; i < text.size(); ++i)
+  {
+    if ((text[i] == L'_' || text[i] == L'^') && i + 1 < text.size() && text[i + 1] == L'{')
+    {
+      const size_t end = text.find(L'}', i + 2);
+      if (end != std::wstring::npos)
+      {
+        if (!normal.empty())
+          parts.push_back({normal, 0});
+        normal.clear();
+        parts.push_back({text.substr(i + 2, end - i - 2), text[i] == L'_' ? -1 : 1});
+        i = end;
+        continue;
+      }
+    }
+    normal += text[i];
+  }
+  if (!normal.empty())
+    parts.push_back({normal, 0});
+  return parts;
+}
 }
 
 TGLTextLabel::TGLTextLabel(TGLViewerBase *parent, const std::wstring &text, Float_t posx, Float_t posy, Float_t size)
@@ -88,6 +127,10 @@ void TGLTextLabel::Render(TGLRnrCtx &rnrCtx)
   // the font of the annotations (arial) has no greek letters: use FreeSans
   Int_t fs = TGLFontManager::GetFontSize(TMath::Nint(vp.Height() * fTextSize), 12, 64);
   rnrCtx.RegisterFontNoScale(fs, "FreeSans.otf", TGLFont::kTexture, fFont);
+  // the subscripts and superscripts at 70% of the size (the closest size of
+  // the font manager)
+  Int_t fsScript = TGLFontManager::GetFontSize(0.7 * fs, 8, 64);
+  rnrCtx.RegisterFontNoScale(fsScript, "FreeSans.otf", TGLFont::kTexture, fScriptFont);
   const Float_t descent = fFont.GetDescent();
   const Float_t lineHeight = fFont.GetLineHeight();
   const Float_t sy = fTextSize / (lineHeight + descent);
@@ -97,12 +140,33 @@ void TGLTextLabel::Render(TGLRnrCtx &rnrCtx)
   fFont.PreRender();
   // TGLFont::Render with unicode text centres the text on the given position
   // (with the centred text alignment): shift it so that the text starts at
-  // (descent, -lineHeight), as in TGLAnnotation
-  Float_t llx, lly, llz, urx, ury, urz;
-  fFont.BBox(fText.c_str(), llx, lly, llz, urx, ury, urz);
+  // (descent, -lineHeight), as in TGLAnnotation. The parts of the text are
+  // drawn one after the other, the subscripts lowered and the superscripts
+  // raised (in units of the size of the font)
   const Short_t align = gVirtualX->GetTextAlign();
   gVirtualX->SetTextAlign(22);
-  fFont.Render(fText.c_str(), descent + 0.5 * (urx - llx), -lineHeight + 0.5 * (ury - lly), 0., 1.);
+  const Float_t baseline = -lineHeight;
+  Float_t x = descent;
+  // start of the last subscript or superscript, and end of the text drawn
+  Float_t scriptStart = x;
+  Float_t end = x;
+  int previousScript = 0;
+  for (const TextPart &part : splitScripts(fText))
+  {
+    const TGLFont &font = (part.script == 0) ? fFont : fScriptFont;
+    Float_t llx, lly, llz, urx, ury, urz;
+    font.BBox(part.text.c_str(), llx, lly, llz, urx, ury, urz);
+    // a subscript right after a superscript (or the opposite) under it
+    if (part.script != 0 && part.script == -previousScript)
+      x = scriptStart;
+    else
+      scriptStart = x;
+    const Float_t y = baseline + (part.script > 0 ? 0.4 * fs : (part.script < 0 ? -0.2 * fs : 0.));
+    font.Render(part.text.c_str(), x + 0.5 * (urx - llx), y + 0.5 * (ury - lly), 0., 1.);
+    end = std::max(end, x + urx);
+    x = end;
+    previousScript = part.script;
+  }
   gVirtualX->SetTextAlign(align);
   fFont.PostRender();
 

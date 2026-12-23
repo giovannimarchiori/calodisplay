@@ -13,8 +13,9 @@
 
 namespace ParticleUtils
 {
-  // name of a particle, with greek letters and superscripts (unicode),
-  // or its PDG code if it is not known
+  // name of a particle, with greek letters (unicode) and subscripts and
+  // superscripts as in TLatex (e.g. K^{0}_{L}, see TGLTextLabel), or its PDG
+  // code if it is not known
   std::wstring name(int pdg);
 }
 
