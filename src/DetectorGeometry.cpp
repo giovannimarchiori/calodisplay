@@ -212,7 +212,10 @@ bool DetectorGeometry::readConstants(const std::string& filename) {
   if (!ok)
     return false;
 
-  for (const auto& [entry, numbers] : parsed) {
+  // (not a structured binding: in C++17 a lambda cannot capture it)
+  for (const auto& item : parsed) {
+    const ConstantEntry* entry = item.first;
+    const std::vector<double>* numbers = item.second;
     const double unit = entry->unit;
     std::visit([&](auto* member) {
       using T = std::remove_pointer_t<decltype(member)>;
