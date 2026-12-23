@@ -592,6 +592,8 @@ void EventDisplay::drawParticles()
           double mSeg = (*eventReader->genParticles.mass)[ip];
           mctSegment.SetMomentum(pxSeg, pySeg, pzSeg, sqrt(pSeg*pSeg+mSeg*mSeg));
           mctSegment.SetProductionVertex(xSeg, ySeg, zSeg, 0);
+          // one propagator per segment, to stop it at the radius of its end
+          // (see the other particles below)
           TEveTrackPropagator* prop = new TEveTrackPropagator("electron_brem_segment",
                                                               "electron brem segment",
                                                               magField.get(),
@@ -622,7 +624,17 @@ void EventDisplay::drawParticles()
       }
       else {
         // particles other than electrons
-        // use per-track propagator to set maxR
+        // use per-track propagator to set maxR: the maximum radius is a
+        // property of the propagator, not of the track, and it is what stops
+        // each track at the radius of its end point. A propagator shared by
+        // all the tracks is not a good idea: the tracks would be drawn beyond
+        // their end point (up to rMax), and stopping them with a decay path
+        // mark at the end point instead makes the propagator force the helix
+        // through it (TEveTrackPropagator::GoToVertex), which bends the
+        // trajectory when the end point is not on the ideal helix (energy
+        // loss, scattering). The per-track propagators cost little: 17.6 ms
+        // instead of 4.5 ms for the 3644 particles of 9 Z->qq events
+        // (2026-12-23)
         TEveTrackPropagator* prop = new TEveTrackPropagator(Form("propagator_%d", ip), "per-track propagator", magField.get(), false);
         prop->SetRnrReferences(false);
         // use this if we add track marks to electrons
