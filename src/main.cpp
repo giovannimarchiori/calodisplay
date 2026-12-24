@@ -13,10 +13,12 @@
 #include "PathUtils.h"
 
 #include <csignal>
+#include <cstring>
 #include <filesystem>
 #include <sstream>
 #include <string>
 #include <vector>
+#include <TError.h>
 #include <TRint.h>
 
 using namespace std;
@@ -51,6 +53,7 @@ std::string usage(bool verbose = false)
   use += "                      e.g. --set drawCaloClusters=true (can be repeated)\n";
   use += "-s|--skipEvents <nevents> : start from event <nevents> (the first one is 0)\n";
   use += "--debug             : display extended information on the console during execution\n";
+  use += "                      (including the warnings of ROOT about the classes of the event file without a dictionary)\n";
   use += "--screenshots <prefix> : save the views of the events to <prefix>_ev<event>_<view>.png and exit\n";
   use += "                      (still needs an X display, e.g. a VNC session)\n";
   use += "--nevents <n>       : number of events for the screenshots, starting from the first one (-s) (default 1)\n";
@@ -82,10 +85,25 @@ std::string usage(bool verbose = false)
   return use;
 }
 
+// ROOT error handler that hides the warnings about the classes of the event
+// file without a dictionary (e.g. "Warning in <TClass::Init>: no dictionary
+// for class edm4hep::TrackData is available"): calodisplay reads the branches
+// of the file one by one and does not need the dictionaries of EDM4hep
+void hideMissingDictionaryWarnings(int level, Bool_t abort, const char *location, const char *msg)
+{
+  if (level == kWarning && location && msg && std::strcmp(location, "TClass::Init") == 0 &&
+      std::strncmp(msg, "no dictionary for class", 23) == 0)
+    return;
+  DefaultErrorHandler(level, abort, location, msg);
+}
+
 // start the display; returns false if it fails (e.g. if the constants of the
 // geometry are not valid)
 bool startDisplay(EventDisplay& display, int skipEvents)
 {
+  // (the warnings are shown with --debug)
+  if (!display.debug)
+    SetErrorHandler(hideMissingDictionaryWarnings);
   try
   {
     display.startDisplay(skipEvents);
