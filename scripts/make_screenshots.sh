@@ -7,7 +7,9 @@
 # screenshots of their event displays with calodisplay
 #
 # usage: make_screenshots.sh [gen|shots|all] [-n <events>] [-o <outdir>] [-r <rundir>] [--only <name>] [--width <pixels>]
-#   gen   : only produce the events (needs the key4hep environment of run.py)
+#   gen   : only produce the events (needs the key4hep environment of run.py):
+#           simulation (if the simulated events of the sample are not in
+#           <rundir>/root yet) and reconstruction
 #   shots : only save the screenshots of the events already produced
 #           (needs the environment of calodisplay, see setup.sh)
 #   all   : both (default), if the two environments are compatible
@@ -66,7 +68,19 @@ generate() {
   local name=$1 runopts=$2
   # extra options: both the GenFit tracks (FittedTracks) and the conformal
   # tracks (ConformalSiTracks, used by config.json)
-  runopts="${runopts} --savehits --savecells --tracks --conformaltracks --nosim"
+  runopts="${runopts} --savehits --savecells --tracks --conformaltracks"
+  # the simulated events are reused if their file exists, otherwise they are
+  # simulated: the name of the file is taken from the reconstruction command
+  # printed by a dry run of run.py
+  local simfile
+  simfile=$(cd "$RUNDIR" && python run.py -n "$NEVENTS" $runopts --nosim --dryrun 2> /dev/null |
+            grep -o -- "--IOSvc.Input [^ ]*_sim.root" | tail -1 | cut -d' ' -f2)
+  if [ -n "$simfile" ] && [ -f "$RUNDIR/$simfile" ]; then
+    echo "=== $name: reusing the simulated events in $RUNDIR/$simfile"
+    runopts="${runopts} --nosim"
+  else
+    echo "=== $name: no simulated events${simfile:+ ($RUNDIR/$simfile)}, they are simulated"
+  fi
   echo "=== $name: producing $NEVENTS events with run.py $runopts"
   local stamp
   stamp=$(mktemp)
