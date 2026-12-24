@@ -88,19 +88,15 @@ source setup.sh
 
 Execute with e.g.
 ```
-calodisplay -g data/ALLEGRO_o1_v03.root -e data/allegro_o1_v03_evts_10_pdg_11_MomentumMinMax_10.0_10.0_GeV_ThetaMinMax_90.0_90.0_PhiMinMax_0_360_HCal_ON_digi_reco.root -c config.json --fulldet
+calodisplay -g data/ALLEGRO_o1_v03.root -e data/allegro_o1_v03_evts_10_pdg_11_MomentumMinMax_10.0_10.0_GeV_ThetaMinMax_90.0_90.0_PhiMinMax_0_360_HCal_ON_digi_reco.root -c config.json
 ```
 Execute with `calodisplay -h` to see available options:
-- `-g|--geometry <geomFile.root>`: ROOT file with the detector geometry
+- `-g|--geometry <geomFile.root>`: ROOT file with the detector geometry (if it does not exist, a warning is printed and only the readout grids and the event are drawn, without the volumes of the detector)
 - `--constants <constants.json>`: JSON file with the constants of the geometry and of the readout (default: `<geomFile>.constants.json`, if it exists; see [Detector geometry](#detector-geometry))
 - `--writeconstants <constants.json>`: write the constants of the geometry used to a JSON file
 - `-e|--events <eventFile.root>`: EDM4hep file with the events to display
 - `-c|--config <configFile.json>`: configuration file (default: `config.json`)
 - `-s|--skipEvents <nevents>`: number of the first event to display
-- `--nog4`: use a simplified geometry rather than the G4 geometry in the geometry file
-- `--fulldet`: show the full detector (including tracker, muon detector, interaction region), with HCAL and endcaps
-- `--dohcal`: show the HCAL volumes and readout (without `--fulldet`, only the em calorimeters are shown)
-- `--doendcap`: show the ECAL and (with `--dohcal`) HCAL endcaps
 - `--nocache`: read the full G4 geometry, not the one without the volumes that are never drawn from the geometry cache (see below)
 - `--debug`: display extended information on the console during execution (including the warnings of ROOT about the classes of the event file without a dictionary)
 - `--set <key>=<value>`: set a parameter of the configuration (see below), overriding the configuration file, e.g. `--set drawCaloClusters=true --set drawTopoClusters=false`. Can be repeated.
@@ -108,7 +104,7 @@ Execute with `calodisplay -h` to see available options:
 
 The script `scripts/make_screenshots.sh` produces single-particle events (e.g. an electron in the endcap, a photon in the barrel) with `run.py` of the FCC full-simulation setup and saves the screenshots of their event displays: see the comments at its beginning for the list of samples and the options.
 
-What is drawn of the events (particles, tracks, hits, cells, clusters) is set in the configuration (`drawXXX` keys), independently of `--fulldet`, `--dohcal` and `--doendcap`, which select the detector geometry.
+What is drawn of the events (particles, tracks, hits, cells, clusters) is set in the configuration (`drawXXX` keys), independently of the subdetectors that are shown (`hiddenSubDetectors`).
 
 `calodisplay` can be run from any directory: relative paths of the configuration, geometry and field map files, and the icons, are looked up first in the current directory and then in the installation directory (`$CALODISPLAY_DIR`, set by `setup.sh`, or otherwise the parent of the directory containing the executable).
 
@@ -118,7 +114,7 @@ The constants of the geometry and of the readout (dimensions of the calorimeters
 Inside a VNC session, OpenGL applications use software rendering (Mesa llvmpipe), even if the machine has a GPU, and the display can be slow.
 If the machine has a GPU and [VirtualGL](https://virtualgl.org) is installed and configured, run the event display with `vglrun` to render on the GPU:
 ```
-vglrun calodisplay -g data/ALLEGRO_o1_v03.root -e <events.root> -c config.json --fulldet
+vglrun calodisplay -g data/ALLEGRO_o1_v03.root -e <events.root> -c config.json
 ```
 Check that `vglrun glxinfo -B` reports the GPU as renderer.
 
@@ -140,6 +136,7 @@ The configuration is read from a JSON file (see `config.json`), containing a map
 - `scaleMarkers` (`true`/`false`, default `true`): the markers of the hits, digis, cells, cluster barycenters, track points and track states (the crosses) have a size in the detector, converted to pixels with the zoom of each view between a minimum and a maximum (the sizes are set in `src/Globals.cpp`), so that they shrink when zooming out; with `false` they have a fixed size in pixels, except the crosses of the track states, which have a fixed size in the detector (8 cm)
 - `bField`: `GlobalSolenoid` (default) for an ideal solenoid with B = 2 T inside (and -1 T in the return yoke), `GlobalSolenoid_<B>T` (e.g. `GlobalSolenoid_3T`) for an ideal solenoid with B = `<B>` T inside (and -`<B>`/2 T in the return yoke), otherwise the path of the ROOT file with the field map, or an empty string for the default field map `data/ALLEGRO_fieldmap_2T_20260424.root`. If the field map cannot be read, the ideal solenoid field is used. With `printFieldMap` set to `true`, the field map is printed on the terminal and drawn in `field.pdf`.
 - `bkgColor3D`: background colour of the 3D view
+- `hiddenSubDetectors`: comma-separated list of the subdetectors that are not drawn (default: none, i.e. the full detector), e.g. `"vtx,dch,muonb,muone"` to show only the calorimeters. The keys are `mdi` (machine-detector interface), `bp` (beampipe), `lcal` (LumiCal), `vtx` (vertex detector), `dch` (drift chamber), `stt` (straw tube tracker), `siwrb` and `siwre` (Si wrapper barrel and endcap), `ecalb` and `ecale` (ECAL barrel and endcap), `hcalb` and `hcale` (HCAL barrel and endcap), `muonb` and `muone` (muon tagger barrel and endcap). The volumes of a hidden subdetector are still loaded and can be turned on in the browser, but its readout grid is not drawn. The particles are propagated up to the outer radius of the outermost calorimeter shown, or up to 5 m if the muon tagger is shown. The MDI, the beampipe and the LumiCal, which would hide the inner detectors, are not shown in 3D at startup (but they are in the rho-z view).
 
 ### Input event files
 The event file is a podio/EDM4hep ROOT file, e.g. produced by the ALLEGRO simulation, digitisation and reconstruction chain.
@@ -153,7 +150,7 @@ The event file is a podio/EDM4hep ROOT file, e.g. produced by the ALLEGRO simula
   Each collection is drawn as a separate set of clusters. An empty or missing entry in the list of cells means that the default name (the name of the clusters, ending in `Cells` instead of `s`) is tried, and then the links.
 
 ### Detector geometry
-The geometry files contain all the volumes of the detector (about 850k for ALLEGRO o1_v03), but only a small fraction of them is drawn. To make the display start faster, the first time a geometry file is used with a given set of options (`--fulldet`, `--dohcal`, `--doendcap`), the volumes that can be drawn in one of the views are determined, and the geometry without the other volumes is saved in a cache file, `<geometry>.displaycache.root`, next to the geometry file (or in `~/.cache/calodisplay` if that directory is not writable). The following times the geometry is read from the cache: e.g. with `--fulldet` the startup time goes from about 60 s to about 10 s. The cache is rebuilt automatically when the geometry file changes or when the code that decides which volumes are drawn changes (identified by a hash of the functions that build and project the geometry and write the cache, of all the functions they use and of `src/GeometryCache.cpp`, computed by `scripts/geometry_code_version.sh` when calodisplay is compiled), and the cache file is compacted when the rebuilt entries have left too much unused space in it. With `--nocache`, the full geometry is read (and all the volumes can be turned on in the browser).
+The geometry files contain all the volumes of the detector (about 850k for ALLEGRO o1_v03), but only a small fraction of them is drawn. To make the display start faster, the first time a geometry file is used, the volumes that can be drawn in one of the views are determined, and the geometry without the other volumes is saved in a cache file, `<geometry>.displaycache.root`, next to the geometry file (or in `~/.cache/calodisplay` if that directory is not writable). The following times the geometry is read from the cache: the startup time goes from about 60 s to about 10 s. The cache is rebuilt automatically when the geometry file changes or when the code that decides which volumes are drawn changes (identified by a hash of the functions that build and project the geometry and write the cache, of all the functions they use and of `src/GeometryCache.cpp`, computed by `scripts/geometry_code_version.sh` when calodisplay is compiled), and the cache file is compacted when the rebuilt entry has left too much unused space in it. With `--nocache`, the full geometry is read (and all the volumes can be turned on in the browser).
 
 To create the root file with the detector geometry (if that on the website is outdated):
 - create the GDML file from Geant4 with ddsim; the same dry run can write the constants of the geometry (see below), e.g.

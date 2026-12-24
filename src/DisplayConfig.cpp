@@ -38,6 +38,12 @@ DisplayConfig::DisplayConfig() {
   // MarkerScaler)
   setBoolConfig("scaleMarkers", true);
 
+  // the subdetectors that are not drawn, comma-separated (they can be turned
+  // on in the browser): mdi, bp (beampipe), lcal (LumiCal), vtx, dch, stt,
+  // siwrb, siwre (Si wrapper barrel and endcap), ecalb, ecale, hcalb, hcale,
+  // muonb, muone
+  setStringConfig("hiddenSubDetectors", "");
+
   // GlobalSolenoid for an ideal solenoid with the default field, GlobalSolenoid_<B>T
   // for a field of <B> tesla, otherwise the path of the field map (an empty string
   // for the default field map)

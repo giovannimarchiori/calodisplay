@@ -23,7 +23,7 @@
 # not hashed.
 #
 
-ROOTS="buildG4Geometry projectGeometryRhoPhi projectGeometryRhoZ writeGeometryCache"
+ROOTS="buildGeometry projectGeometryRhoPhi projectGeometryRhoZ writeGeometryCache"
 
 SRC=${1:-src}
 

@@ -24,11 +24,11 @@
 # view by view, with --camera <view>=<values>, printed by the Camera button of
 # the display and, for each screenshot, in <outdir>/<name>.log)
 SAMPLES=(
-  "electron_endcap | -p e- --pmin 20 --pmax 20 --thmin 15 --thmax 30 | --fulldet --focus track+cluster"
-  "photon_barrel   | -p gamma --pmin 20 --pmax 20 --thmin 70 --thmax 110 | --fulldet --focus cluster"
-  "piminus_endcap  | -p pi- --pmin 20 --pmax 20 --thmin 15 --thmax 30 --hcal | --fulldet --focus track+cluster --set drawTopoClusters=true --set drawCaloClusters=false"
-  "kaon0L_barrel   | -p kaon0L --pmin 20 --pmax 20 --thmin 70 --thmax 110 --hcal | --fulldet --focus cluster --set drawTopoClusters=true --set drawCaloClusters=false --set topoClusters=AugmentedCaloTopoClusters"
-  "muminus_barrel  | -p mu- --pmin 20 --pmax 20 --thmin 70 --thmax 110 --hcal --muon | --fulldet --focus track+cluster --set caloClusters=AugmentedCaloClusters --set caloClusterCells="
+  "electron_endcap | -p e- --pmin 20 --pmax 20 --thmin 15 --thmax 30 | --focus track+cluster"
+  "photon_barrel   | -p gamma --pmin 20 --pmax 20 --thmin 70 --thmax 110 | --focus cluster"
+  "piminus_endcap  | -p pi- --pmin 20 --pmax 20 --thmin 15 --thmax 30 --hcal | --focus track+cluster --set drawTopoClusters=true --set drawCaloClusters=false"
+  "kaon0L_barrel   | -p kaon0L --pmin 20 --pmax 20 --thmin 70 --thmax 110 --hcal | --focus cluster --set drawTopoClusters=true --set drawCaloClusters=false --set topoClusters=AugmentedCaloTopoClusters"
+  "muminus_barrel  | -p mu- --pmin 20 --pmax 20 --thmin 70 --thmax 110 --hcal --muon | --focus track+cluster --set caloClusters=AugmentedCaloClusters --set caloClusterCells="
 )
 
 # options of calodisplay for all the samples: no simulated hits (only the

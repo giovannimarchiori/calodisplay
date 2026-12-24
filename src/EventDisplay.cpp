@@ -1410,7 +1410,7 @@ void EventDisplay::drawClusters(ClusterSet &set)
         float b = 2*std::sin(theta)*(x0*std::cos(phi) + y0*std::sin(phi));
         float c = x0*x0 + y0*y0 - rMin*rMin;
         t1 = MathUtils::solveQuadratic(a,b,c,1);
-        double rMaxCalo = doHCal ? geomReader->rMaxHCal : geomReader->rMax;
+        double rMaxCalo = subDetectorShown("hcalb") ? geomReader->rMaxHCal : geomReader->rMax;
         c = x0*x0 + y0*y0 - rMaxCalo*rMaxCalo;
         t2 = MathUtils::solveQuadratic(a,b,c,1);
       }
@@ -2302,13 +2302,21 @@ bool EventDisplay::buildGeometry()
   geom = new TEveElementList("Geometry");
   readout = new TEveElementList("Readout");
   readout->SetRnrSelfChildren(showReadout, showReadout);
-  if (useG4geom)
-  {
-    if (!buildG4Geometry())
-      return false;
-  }
+  defineSubDetectors();
+  readHiddenSubDetectors();
+
+  // the max radius of the propagation of the particles: beyond the muon
+  // tagger if it is shown, otherwise the outer radius of the outermost
+  // calorimeter shown
+  if (subDetectorShown("muonb") || subDetectorShown("muone"))
+    rMax = 5000. * mm;
+  else if (subDetectorShown("hcalb"))
+    rMax = geomReader->rMaxHCal;
   else
-    buildSimplifiedGeometry();
+    rMax = geomReader->rMax;
+
+  if (!buildG4Geometry())
+    return false;
   gEve->AddToListTree(readout, true);
   gEve->FullRedraw3D(true);
   return true;
@@ -2319,11 +2327,28 @@ bool EventDisplay::buildG4Geometry()
   gEve->AddGlobalElement(geom);
   gEve->AddToListTree(geom, true);
 
+  // without the geometry file, only the readout and the event are drawn
+  if (!std::filesystem::exists(geomFile))
+  {
+    std::cout << "WARNING: geometry file " << geomFile
+              << " not found: the volumes of the detector are not drawn, only the readout and the event" << std::endl;
+    // a hidden cylinder enclosing the detector, so that the views (and the
+    // axes of the projections, computed from the projected geometry) are
+    // framed on the detector
+    TEveGeoShape *envelope = new TEveGeoShape("Detector envelope (no geometry file)");
+    envelope->SetShape(new TGeoTube(0., std::max(geomReader->rMaxMuonBarrel, geomReader->rMaxMuonEndcap),
+                                    geomReader->zMaxMuonEndcap));
+    envelope->SetRnrSelf(false);
+    envelope->SetPickable(false);
+    geom->AddElement(envelope);
+    return true;
+  }
+
   // the geometry without the volumes that are never drawn, from the cache
   // if available, otherwise the full geometry from the geometry file
   TEveGeoShapeExtract *gse = nullptr;
   if (useGeometryCache)
-    gse = GeometryCache::read(geomFile, geometryCacheTag(), geometryCodeVersion);
+    gse = GeometryCache::read(geomFile, geometryCodeVersion);
   const bool fromCache = (gse != nullptr);
   if (!fromCache)
   {
@@ -2362,21 +2387,11 @@ bool EventDisplay::buildG4Geometry()
                 << constantsFile << " have " << geomReader->nLayers << std::endl;
   }
 
-  if (not showFullDetector) {
-    rMax = doHCal ? geomReader->rMaxHCal : geomReader->rMax;
-  }
-  else {
-    rMax = 5000.*mm;
-  }
-
-  if (showFullDetector)
-    buildFullDetector(world);
-  else if (!buildCalorimeters(world))
-    return false;
+  buildSubDetectors(world);
   return true;
 }
 
-void EventDisplay::buildFullDetector(TEveElement *world)
+void EventDisplay::defineSubDetectors()
 {
   m_subDetectors.clear();
   m_subDetectors.reserve(20);
@@ -2384,337 +2399,103 @@ void EventDisplay::buildFullDetector(TEveElement *world)
   {
     addSimpleElement(e, d);
   };
-  m_subDetectors.push_back({"MDI", "", {"ScreenSol","CompSol"}, nullptr, false,
+  m_subDetectors.push_back({"mdi", "MDI", "", {"ScreenSol","CompSol"}, nullptr, false,
       simple});
-  m_subDetectors.push_back({"Beampipe", "", {"BeamPipe","Beampipe"}, nullptr, false,
+  m_subDetectors.push_back({"bp", "Beampipe", "", {"BeamPipe","Beampipe"}, nullptr, false,
       simple});
-  m_subDetectors.push_back({"LumiCal", "LumiCal_*", {}, nullptr, false,
+  m_subDetectors.push_back({"lcal", "LumiCal", "LumiCal_*", {}, nullptr, false,
         simple});
-  m_subDetectors.push_back({"Vertex", "", {"Vertex"}, nullptr, true,
+  m_subDetectors.push_back({"vtx", "Vertex", "", {"Vertex"}, nullptr, true,
     [this](TEveElement* e, SubDetector& d) { addVertex(e, d); }});
-  m_subDetectors.push_back({"Drift chamber", "DCH_*", {}, nullptr, true,
+  m_subDetectors.push_back({"dch", "Drift chamber", "DCH_*", {}, nullptr, true,
         [this](TEveElement* e, SubDetector& d) { addDCH(e, d); }});
-  m_subDetectors.push_back({"Straw tube tracker", "STT_*", {}, nullptr, true,
+  m_subDetectors.push_back({"stt", "Straw tube tracker", "STT_*", {}, nullptr, true,
                 [this](TEveElement* e, SubDetector& d) { addDCH(e, d); }});
-  m_subDetectors.push_back({"Si wrapper barrel", "SiWrB_*", {}, nullptr, true,
+  m_subDetectors.push_back({"siwrb", "Si wrapper barrel", "SiWrB_*", {}, nullptr, true,
         [this](TEveElement* e, SubDetector& d) { addWrapper(e, d); }});
-  m_subDetectors.push_back({"Si wrapper endcap", "SiWrD_*", {}, nullptr, true,
+  m_subDetectors.push_back({"siwre", "Si wrapper endcap", "SiWrD_*", {}, nullptr, true,
         [this](TEveElement* e, SubDetector& d) { addWrapper(e, d); }});
-  m_subDetectors.push_back({"ECal barrel", "ECalBarrel*", {}, nullptr, true,
+  m_subDetectors.push_back({"ecalb", "ECal barrel", "ECalBarrel*", {}, nullptr, true,
         [this](TEveElement* e, SubDetector& d) { addECalB(e, d); }});
-  m_subDetectors.push_back({"ECal endcap", "", {"ECalEndcaps"}, nullptr, true,
+  m_subDetectors.push_back({"ecale", "ECal endcap", "", {"ECalEndcaps"}, nullptr, true,
         [this](TEveElement* e, SubDetector& d) { addECalEC(e, d); }});
-  m_subDetectors.push_back({"HCal barrel", "HCalEnvelopeVolume*", {}, nullptr, true,
+  m_subDetectors.push_back({"hcalb", "HCal barrel", "HCalEnvelopeVolume*", {}, nullptr, true,
         [this](TEveElement* e, SubDetector& d) { addHCalB(e, d); }});
-  m_subDetectors.push_back({"HCal endcap", "HCal(\\w+)Endcap(\\w+)", {}, nullptr, true,
+  m_subDetectors.push_back({"hcale", "HCal endcap", "HCal(\\w+)Endcap(\\w+)", {}, nullptr, true,
         [this](TEveElement* e, SubDetector& d) { addHCalEC(e, d); }});
-  m_subDetectors.push_back({"Muon tagger barrel", "MuonTaggerBarrel*", {}, nullptr, true,
+  m_subDetectors.push_back({"muonb", "Muon tagger barrel", "MuonTaggerBarrel*", {}, nullptr, true,
         [this](TEveElement* e, SubDetector& d) { addMuonB(e, d); }});
-  m_subDetectors.push_back({"Muon tagger endcap", "MuonTaggerEndcap*", {}, nullptr, true,
+  m_subDetectors.push_back({"muone", "Muon tagger endcap", "MuonTaggerEndcap*", {}, nullptr, true,
         [this](TEveElement* e, SubDetector& d) { addMuonEC(e, d); }});
+}
 
+void EventDisplay::readHiddenSubDetectors()
+{
+  // a comma-separated list of the keys of the subdetectors
+  hiddenSubDetectors.clear();
+  std::stringstream keys(displayConfig.getStringConfig("hiddenSubDetectors"));
+  std::string key;
+  while (std::getline(keys, key, ','))
+  {
+    key.erase(0, key.find_first_not_of(" \t"));
+    key.erase(key.find_last_not_of(" \t") + 1);
+    if (key.empty())
+      continue;
+    bool known = false;
+    for (const SubDetector &det : m_subDetectors)
+      known = known || det.key == key;
+    if (known)
+    {
+      hiddenSubDetectors.insert(key);
+      continue;
+    }
+    std::string valid;
+    for (const SubDetector &det : m_subDetectors)
+      valid += (valid.empty() ? "" : ", ") + det.key;
+    std::cout << "WARNING: unknown subdetector " << key << " in hiddenSubDetectors (valid: " << valid << ")"
+              << std::endl;
+  }
+}
+
+void EventDisplay::buildSubDetectors(TEveElement *world)
+{
   for (TEveElement::List_i itr = world->BeginChildren(); itr != world->EndChildren(); itr++)
   {
     TEveElement *el = *itr;
     TString elName(el->GetElementName());
     SubDetector* det = findSubDetector(elName);
-    if (det) {
-      if (det->handler)
-        det->handler(el, *det);
+    if (det && det->handler)
+    {
+      // the elements added to the geometry by the handler belong to the subdetector
+      const int nBefore = geom->NumChildren();
+      det->handler(el, *det);
+      int i = 0;
+      for (TEveElement::List_i itrGeom = geom->BeginChildren(); itrGeom != geom->EndChildren(); ++itrGeom, ++i)
+        if (i >= nBefore)
+          det->elements.push_back(*itrGeom);
     }
   }
+
+  // the hidden subdetectors are not drawn (they can be turned on in the
+  // browser, with their volumes as set by their handler)
+  for (const SubDetector &det : m_subDetectors)
+    if (!subDetectorShown(det.key))
+      for (TEveElement *el : det.elements)
+        el->SetRnrSelfChildren(false, false);
 }
 
-bool EventDisplay::buildCalorimeters(TEveElement *world)
+void EventDisplay::hideSubDetectors(TEveElement *projectedGeometry)
 {
-  // lists of the elements in the LAr bath of the ECAL barrel, to turn them on/off together
-  TEveElementList *PCBs = new TEveElementList("PCBs");
-  TEveElementList *actives = new TEveElementList("Active elements");
-  TEveElementList *passives = new TEveElementList("Passive elements");
-  //
-  // ECAL barrel
-  //
-  TPRegexp re("ECalBarrel*");
-  TEveElement *ecalBarrelEl = world->FindChild(re);
-  if (!ecalBarrelEl)
+  for (TEveElement::List_i itr = projectedGeometry->BeginChildren(); itr != projectedGeometry->EndChildren(); itr++)
   {
-    std::cerr << "ERROR: ECalBarrel volume not found in geometry file " << geomFile << std::endl;
-    return false;
-  }
-  ecalBarrelEl->SetPickableRecursively(kTRUE);
-  ((TEveGeoShape *)ecalBarrelEl)->SetNSegments(256);
-  geom->AddElement(ecalBarrelEl);
-  // hide the envelope, only show physical volumes in it
-  ecalBarrelEl->SetRnrSelfChildren(false, true);
-
-  // set transparency of the subvolumes of the bath
-  re = TPRegexp("LAr_bath*");
-  TEveElement *bath = ecalBarrelEl->FindChild(re);
-  TEveElement::List_t cryoMatches;
-  re = TPRegexp("ECAL_Cryo*");
-  ecalBarrelEl->FindChildren(cryoMatches, re);
-  for (TEveElement *a : cryoMatches)
-  {
-    a->SetMainTransparency(70);
-    ((TEveGeoShape *)a)->SetNSegments(256);
-  }
-  TEveElement::List_t servicesMatches;
-  re = TPRegexp("services*");
-  ecalBarrelEl->FindChildren(servicesMatches, re);
-  for (auto a : servicesMatches)
-  {
-    a->SetMainTransparency(70);
-    ((TEveGeoShape *)a)->SetNSegments(256);
-  }
-
-  // turn off Cryo side in 3d, weird rendering
-  re = TPRegexp("ECAL_Cryo_side_(\\w+)");
-  TEveElement::List_t matches2;
-  ecalBarrelEl->FindChildren(matches2, re);
-  for (auto a : matches2)
-  {
-    a->SetRnrSelf(false);
-  }
-  // make lists of elements inside bath to turn on/off simultaneously
-  if (bath)
-  {
-    TEveElementList *newbath = new TEveElementList("LAr_bath");
-    ecalBarrelEl->AddElement(newbath);
-    TEveElement::List_t bathMatches;
-    re = TPRegexp("PCB(\\w+)");
-    bath->FindChildren(bathMatches, re);
-    for (auto a : bathMatches)
-      PCBs->AddElement(a);
-    newbath->AddElement(PCBs);
-    TEveElement::List_t bathMatches2;
-    re = TPRegexp("active*");
-    bath->FindChildren(bathMatches2, re);
-    for (TEveElement *a : bathMatches2)
-    {
-      actives->AddElement(a);
-      ((TEveGeoShape *)a)->SetMainTransparency(100);
-      // increase line width of active layers from 1.0 to 5.0
-      // make them transparent so that passive elements are not covered
-      TEveElement::List_t _matches;
-      re = TPRegexp("layer*");
-      a->FindChildren(_matches, re);
-      for (TEveElement *l : _matches)
-      {
-        ((TEveGeoShape *)l)->SetLineWidth(5.0);
-        ((TEveGeoShape *)l)->SetMainTransparency(100);
-      }
-    }
-    newbath->AddElement(actives);
-    TEveElement::List_t matches3;
-    re = TPRegexp("passive*");
-    bath->FindChildren(matches3, re);
-    for (TEveElement *a : matches3)
-    {
-      passives->AddElement(a);
-    }
-    newbath->AddElement(passives);
-    ecalBarrelEl->RemoveElement(bath);
-    // hide elements inside bath by default because they are slow in 3D
-    newbath->SetRnrSelfChildren(true, false);
-  }
-
-  //
-  // ECAL endcaps
-  //
-  if (doEndcaps)
-  {
-    ecalendcap = new TEveElementList("ECal endcap");
-    geom->AddElement(ecalendcap);
-
-    TPRegexp re_ecalec("(\\w+)ECalEndcap(\\w+)");
-    TEveElement::List_t matches_ec;
-    world->FindChildren(matches_ec, re_ecalec);
-    for (TEveElement *a : matches_ec)
-    {
-      ecalendcap->AddElement(a);
-    }
-
-    TPRegexp re_ecalec2("EMEC(\\w+)");
-    TEveElement::List_t matches_ec2;
-    world->FindChildren(matches_ec2, re_ecalec2);
-    for (TEveElement *a : matches_ec2)
-    {
-      ecalendcap->AddElement(a);
-      // do not draw envelope, only physical elements inside
-      a->SetRnrSelfChildren(false, true);
-      // hide elements inside layerEnvelope by default because they are slow in 3D
-      // tree is EMEC_vol->EMEC_positive/negative_vol->layerEnvelope
-      for (TEveElement::List_i itr = a->BeginChildren(); itr != a->EndChildren(); itr++)
-      {
-        TEveElement *emec_posneg_vol = (*itr);
-        emec_posneg_vol->SetRnrSelfChildren(false, true);
-        for (TEveElement::List_i itr2 = emec_posneg_vol->BeginChildren(); itr2 != emec_posneg_vol->EndChildren(); itr2++)
-        {
-          (*itr2)->SetRnrSelfChildren(true, false);
-        }
-      }
-    }
-  }
-
-  // HCAL
-  TEveElement *hcalBarrelEl = nullptr;
-  if (doHCal)
-  {
-    re = TPRegexp("HCalEnvelopeVolume*");
-    hcalBarrelEl = world->FindChild(re);
-    if (!hcalBarrelEl)
-      std::cout << "WARNING: HCalEnvelopeVolume not found in geometry file, not drawing the HCAL barrel" << std::endl;
-  }
-  if (hcalBarrelEl)
-  {
-    // add HCal envelope and subvolumes
-    hcalBarrelEl->SetPickableRecursively(kTRUE);
-    ((TEveGeoShape *)hcalBarrelEl)->SetNSegments(256);
-    geom->AddElement(hcalBarrelEl);
-    // do not draw envelope, only physical elements inside
-    hcalBarrelEl->SetRnrSelfChildren(false, true);
-
-    // set transparency and number of segments in 2D projection of plate faces and steel
-    {
-      re = TPRegexp("HCal(\\w+)PlateVol(\\w+)");
-      TEveElement::List_t plateMatches;
-      hcalBarrelEl->FindChildren(plateMatches, re);
-      for (TEveElement *a : plateMatches)
-      {
-        a->SetMainTransparency(70);
-        ((TEveGeoShape *)a)->SetNSegments(256);
-      }
-    }
-
-    re = TPRegexp("HCal*Steel*");
-    TEveElement::List_t steelMatches;
-    hcalBarrelEl->FindChildren(steelMatches, re);
-    for (auto a : steelMatches)
-    {
-      a->SetMainTransparency(70);
-      ((TEveGeoShape *)a)->SetNSegments(256);
-    }
-
-    // group together the layers so that they can be turned on/off together
-    // set number of segments of 2D projection of layer envelopes
-    TEveElementList *hcalLayers = new TEveElementList("HCalLayers");
-    hcalBarrelEl->AddElement(hcalLayers);
-    re = TPRegexp("HCalLayerVol*");
-    TEveElement::List_t matches4;
-    hcalBarrelEl->FindChildren(matches4, re);
-    for (TEveElement *a : matches4)
-    {
-      hcalLayers->AddElement(a);
-      hcalBarrelEl->RemoveElement(a);
-      ((TEveGeoShape *)a)->SetNSegments(256);
-      // set number of segments of 2D projection of TileSequenceVol and TileVol
-      // slow, don't do it!
-      // instead, hide by default the single tiles because they are slow in 3D
-      a->SetRnrSelfChildren(true, false);
-    }
-  }
-
-  //
-  // HCAL endcaps (also if the HCAL barrel is not found)
-  //
-  if (doHCal && doEndcaps)
-  {
-    hcalendcap = new TEveElementList("HCal endcap");
-    geom->AddElement(hcalendcap);
-
-    TPRegexp re_hcalec("HCal(\\w+)Endcap(\\w+)");
-    TEveElement::List_t matches_ec;
-    world->FindChildren(matches_ec, re_hcalec);
-    for (TEveElement *a : matches_ec)
-    {
-      hcalendcap->AddElement(a);
-      // do not draw envelope, only physical elements inside
-      a->SetRnrSelfChildren(false, true);
-      TEveElementList *hcalECLayers = new TEveElementList("HCalECLayers");
-      hcalendcap->AddElement(hcalECLayers);
-      re = TPRegexp("HCalECLayerVol*");
-      TEveElement::List_t matches_layer;
-      a->FindChildren(matches_layer, re);
-      for (TEveElement *l : matches_layer)
-      {
-        hcalECLayers->AddElement(l);
-        a->RemoveElement(l);
-        l->SetRnrSelfChildren(true, false);
-      }
-    }
-  }
-  return true;
-}
-
-void EventDisplay::buildSimplifiedGeometry()
-{
-  std::cout << "Creating simplified geometry based on calculated dimensions " << std::endl;
-
-  // the ECAL barrel envelope
-  ecalbarrel = new TEveGeoShape("ECAL barrel");
-  ecalbarrel->SetShape(new TGeoTube(geomReader->rMin, geomReader->rMax, geomReader->zMax));
-  ecalbarrel->SetMainColor(kCyan);
-  ecalbarrel->SetMainTransparency(90);
-  ecalbarrel->SetNSegments(128);
-  gEve->AddGlobalElement(ecalbarrel);
-
-  // the ECAL barrel layers
-  TEveElementList *layers = new TEveElementList("layers");
-  ecalbarrel->AddElement(layers);
-  TEveGeoShape *b;
-  for (int iLayer = 0; iLayer < geomReader->nLayers; iLayer++)
-  {
-    b = new TEveGeoShape(Form("ECAL barrel layer %d", iLayer));
-    b->SetShape(new TGeoTube(geomReader->r[iLayer], geomReader->r[iLayer + 1], geomReader->zMax));
-    b->SetMainColor(kCyan);
-    b->SetMainTransparency(90);
-    b->SetNSegments(128);
-    layers->AddElement(b);
-  }
-
-  // the ECAL electrodes
-  TEveElementList *modules = new TEveElementList("modules");
-  ecalbarrel->AddElement(modules);
-  for (int iModule = 0; iModule < geomReader->nModules; iModule++)
-  {
-    // double phi0 = iModule * geomReader->gridPhi - geomReader->gridPhi / 12.; // small extra shift is due to finite width of element (?)
-    double phi0 = iModule * geomReader->gridPhi;
-    double phi = phi0 + geomReader->dPhiAvg;
-    b = new TEveGeoShape(Form("Module %d", iModule));
-    b->SetShape(new TGeoBBox(geomReader->Ltot / 2, 0.01, (geomReader->zMax - geomReader->zMin) / 2.0));
-    b->SetMainColor(kGray);
-    b->SetMainTransparency(95);
-    TGeoRotation *rot = new TGeoRotation();
-    rot->SetAngles((geomReader->alpha + iModule * geomReader->gridPhi) * 180. / TMath::Pi(), 0., 0.);
-    TGeoCombiTrans *c1 = new TGeoCombiTrans(geomReader->rAvg * cos(phi), geomReader->rAvg * sin(phi), 0.0, rot);
-    b->SetTransMatrix(*c1);
-    modules->AddElement(b);
-  }
-  gEve->AddToListTree(ecalbarrel, true);
-
-  // the HCAL barrel envelope
-  if (doHCal)
-  {
-    hcalbarrel = new TEveGeoShape("HCAL barrel");
-    hcalbarrel->SetShape(new TGeoTube(geomReader->rMinHCal, geomReader->rMaxHCal, geomReader->zMaxHCal));
-    hcalbarrel->SetMainColor(kRed);
-    hcalbarrel->SetMainTransparency(80);
-    hcalbarrel->SetNSegments(128);
-    gEve->AddGlobalElement(hcalbarrel);
-
-    // the HCAL barrel layers
-    TEveElementList *hcallayers = new TEveElementList("layers");
-    hcalbarrel->AddElement(hcallayers);
-    for (int iLayer = 0; iLayer < geomReader->nLayersHCal; iLayer++)
-    {
-      b = new TEveGeoShape(Form("HCAL barrel layer %d", iLayer));
-      b->SetShape(new TGeoTube(geomReader->rHCal[iLayer], geomReader->rHCal[iLayer + 1], geomReader->zMaxHCal));
-      b->SetMainColor(kRed);
-      b->SetMainTransparency(80);
-      b->SetNSegments(128);
-      hcallayers->AddElement(b);
-    }
-    gEve->AddToListTree(hcalbarrel, true);
+    TEveProjected *projected = dynamic_cast<TEveProjected *>(*itr);
+    if (!projected)
+      continue;
+    TEveElement *original = dynamic_cast<TEveElement *>(projected->GetProjectable());
+    for (const SubDetector &det : m_subDetectors)
+      if (!subDetectorShown(det.key) &&
+          std::find(det.elements.begin(), det.elements.end(), original) != det.elements.end())
+        (*itr)->SetRnrSelfChildren(false, false);
   }
 }
 
@@ -2807,27 +2588,13 @@ void EventDisplay::buildProjection(const char *view, TEveViewer *viewer, TEveSce
 
 void EventDisplay::projectGeometryRhoPhi()
 {
-  if (useG4geom)
-    rhoPhiProjManager->ImportElements(geom, rhoPhiScene);
-  else
-  {
-    rhoPhiProjManager->ImportElements(ecalbarrel, rhoPhiScene);
-    if (doHCal)
-      rhoPhiProjManager->ImportElements(hcalbarrel, rhoPhiScene);
-  }
+  rhoPhiProjManager->ImportElements(geom, rhoPhiScene);
 
   TEveElement *element = rhoPhiScene->FindChild("Geometry [P]");
   if (!element)
     return;
 
-  // do not draw the cryo side in the rho-phi view as it renders poorly
-  // and turn on the active elements so we can see the cell edges
-  showECalBathCells(element, true);
-
-  // when drawing the full detector - do not draw endcap volumes in rho-phi view
-  // and show active volumes in ecal barrel
-  if (!showFullDetector)
-    return;
+  // do not draw endcap volumes in rho-phi view and show active volumes in ecal barrel
   for (TEveElement::List_i itr = element->BeginChildren(); itr != element->EndChildren(); itr++)
   {
     TEveElement *a = *itr;
@@ -2873,35 +2640,39 @@ void EventDisplay::projectGeometryRhoPhi()
       showMuonLayers(*(a->BeginChildren()));
     }
   }
+  hideSubDetectors(element);
 }
 
 void EventDisplay::drawRhoPhiReadout()
 {
   // draw the merged ECAL readout segmentation in rho-phi
-  TEveStraightLineSet *gridmod = new TEveStraightLineSet("ECAL phi readout merged");
-  gridmod->SetLineColor(kViolet);
-  gridmod->SetLineWidth(3);
-  for (int iLayer = 0; iLayer < geomReader->nLayers; iLayer++)
+  if (subDetectorShown("ecalb"))
   {
-    double Lin = geomReader->getL(geomReader->alpha, geomReader->rMin, geomReader->r[iLayer]);
-    double Lout = geomReader->getL(geomReader->alpha, geomReader->rMin, geomReader->r[iLayer + 1]);
-    for (int iModule = 0; iModule < geomReader->nModules; iModule++)
+    TEveStraightLineSet *gridmod = new TEveStraightLineSet("ECAL phi readout merged");
+    gridmod->SetLineColor(kViolet);
+    gridmod->SetLineWidth(3);
+    for (int iLayer = 0; iLayer < geomReader->nLayers; iLayer++)
     {
-      if (iModule % geomReader->mergedModules[iLayer] != 0)
-        continue;
-      double phi0 = geomReader->phiMin + iModule * geomReader->gridPhi;
-      double x1 = geomReader->rMin * cos(phi0) + Lin * cos(phi0 + geomReader->alpha);
-      double y1 = geomReader->rMin * sin(phi0) + Lin * sin(phi0 + geomReader->alpha);
-      double x2 = geomReader->rMin * cos(phi0) + Lout * cos(phi0 + geomReader->alpha);
-      double y2 = geomReader->rMin * sin(phi0) + Lout * sin(phi0 + geomReader->alpha);
-      gridmod->AddLine(x1, y1, 0.0, x2, y2, 0.0);
+      double Lin = geomReader->getL(geomReader->alpha, geomReader->rMin, geomReader->r[iLayer]);
+      double Lout = geomReader->getL(geomReader->alpha, geomReader->rMin, geomReader->r[iLayer + 1]);
+      for (int iModule = 0; iModule < geomReader->nModules; iModule++)
+      {
+        if (iModule % geomReader->mergedModules[iLayer] != 0)
+          continue;
+        double phi0 = geomReader->phiMin + iModule * geomReader->gridPhi;
+        double x1 = geomReader->rMin * cos(phi0) + Lin * cos(phi0 + geomReader->alpha);
+        double y1 = geomReader->rMin * sin(phi0) + Lin * sin(phi0 + geomReader->alpha);
+        double x2 = geomReader->rMin * cos(phi0) + Lout * cos(phi0 + geomReader->alpha);
+        double y2 = geomReader->rMin * sin(phi0) + Lout * sin(phi0 + geomReader->alpha);
+        gridmod->AddLine(x1, y1, 0.0, x2, y2, 0.0);
+      }
     }
+    rhoPhiReadoutScene->AddElement(gridmod);
+    readout->AddElement(gridmod);
   }
-  rhoPhiReadoutScene->AddElement(gridmod);
-  readout->AddElement(gridmod);
 
   // draw the HCAL readout segmentation in rho-phi
-  if (doHCal)
+  if (subDetectorShown("hcalb"))
   {
     TEveStraightLineSet *hcalPhiReadout = new TEveStraightLineSet("HCAL phi readout");
     hcalPhiReadout->SetLineColor(kViolet);
@@ -2921,9 +2692,8 @@ void EventDisplay::drawRhoPhiReadout()
     readout->AddElement(hcalPhiReadout);
   }
 
-  // the muon tagger readout in the barrel (with the full detector, where it is
-  // drawn): the edges of the phi bins
-  if (showFullDetector)
+  // the muon tagger readout in the barrel: the edges of the phi bins
+  if (subDetectorShown("muonb"))
   {
     TEveStraightLineSet *muonPhiReadout = new TEveStraightLineSet("Muon tagger phi readout");
     muonPhiReadout->SetLineColor(kViolet);
@@ -2973,28 +2743,17 @@ void EventDisplay::createRhoZView()
 
 void EventDisplay::projectGeometryRhoZ()
 {
-  if (useG4geom)
-    rhoZProjManager->ImportElements(geom, rhoZScene);
-  else
-  {
-    rhoZProjManager->ImportElements(ecalbarrel, rhoZScene);
-    if (doHCal)
-      rhoZProjManager->ImportElements(hcalbarrel, rhoZScene);
-  }
+  rhoZProjManager->ImportElements(geom, rhoZScene);
 
   TEveElement *element = rhoZScene->FindChild("Geometry [P]");
   if (!element)
     return;
 
-  // turn on the active elements in rho-Z so we can see the cell edges
-  showECalBathCells(element, false);
   // show the content of the LAr bath of the ECAL endcap
   for (TEveElement::List_i itr = element->BeginChildren(); itr != element->EndChildren(); itr++)
     if (TString((*itr)->GetElementName()).BeginsWith("ECal endcap"))
       showECalEndcapContent(*itr);
 
-  if (!showFullDetector)
-    return;
   for (TEveElement::List_i itr = element->BeginChildren(); itr != element->EndChildren(); itr++) {
     TEveElement *a = *itr;
     TString s(a->GetElementName());
@@ -3086,6 +2845,7 @@ void EventDisplay::projectGeometryRhoZ()
         showMuonLayers(*itrenv);
     }
   }
+  hideSubDetectors(element);
 }
 
 void EventDisplay::showEnvelopeContent(TEveElement *envelope,
@@ -3130,32 +2890,6 @@ void EventDisplay::showThinVolumes(TEveElement *list)
   }
   TEveProjection::fgEps = eps;
   TEveProjection::fgEpsSqr = epsSqr;
-}
-
-void EventDisplay::showECalBathCells(TEveElement *projectedGeometry, bool hideCryoSide)
-{
-  // the lists of the elements in the LAr bath created by buildCalorimeters
-  TPRegexp re("ECalBarrel_vol_(\\w+)");
-  TEveElement *projbarrel = projectedGeometry->FindChild(re);
-  if (!projbarrel)
-    return;
-  if (hideCryoSide)
-  {
-    TPRegexp reCryo("ECAL_Cryo_side_(\\w+)");
-    TEveElement *projcryoside = projbarrel->FindChild(reCryo);
-    if (projcryoside)
-      projcryoside->SetRnrSelf(false);
-  }
-  TEveElement *projbath = projbarrel->FindChild("LAr_bath [P]");
-  if (!projbath)
-    return;
-  projbath->SetRnrSelfChildren(true, true);
-  TEveElement *projpassives = projbath->FindChild("Passive elements [P]");
-  if (projpassives)
-    projpassives->SetRnrSelfChildren(false, false);
-  TEveElement *projpcbs = projbath->FindChild("PCBs [P]");
-  if (projpcbs)
-    projpcbs->SetRnrSelfChildren(false, false);
 }
 
 void EventDisplay::showECalEndcapContent(TEveElement *ecalEndcap)
@@ -3244,79 +2978,83 @@ void EventDisplay::showMuonLayers(TEveElement *envelope)
 
 void EventDisplay::drawRhoZReadout()
 {
-  // the theta readout grid
-  TEveStraightLineSet *grid = new TEveStraightLineSet("ECAL theta readout");
-  grid->SetLineColor(kViolet);
-  for (int iTheta = 0; iTheta <= geomReader->nThetaBins; iTheta++)
+  // the ECAL barrel theta readout grids, unmerged and merged
+  if (subDetectorShown("ecalb"))
   {
-    double theta = geomReader->thetaMin + iTheta * geomReader->thetaGrid;
-    double r1 = geomReader->rMin;
-    double r2 = geomReader->rMax;
-    double z1 = r1 * cos(theta) / sin(theta);
-    double z2 = r2 * cos(theta) / sin(theta);
-    if (z1 < geomReader->zMax && z1 > geomReader->zMin)
-    {
-      if (z2 > geomReader->zMax)
-      {
-        z2 = geomReader->zMax;
-        r2 = z2 * sin(theta) / cos(theta);
-      }
-      if (z2 < geomReader->zMin)
-      {
-        z2 = geomReader->zMin;
-        r2 = z2 * sin(theta) / cos(theta);
-      }
-      grid->AddLine(z1, r1, 0., z2, r2, 0.);
-      grid->AddLine(z1, -r1, 0., z2, -r2, 0.);
-    }
-  }
-  rhoZReadoutScene->AddElement(grid);
-  readout->AddElement(grid);
-  // by default we do not show the unmerged readout
-  grid->SetRnrSelf(false);
-  readoutsHiddenByDefault.insert(grid);
-
-  // the merged grid
-  TEveStraightLineSet *grid2 = new TEveStraightLineSet("ECAL theta readout merged");
-  grid2->SetLineColor(kViolet);
-  grid2->SetLineWidth(3);
-  for (int iLayer = 0; iLayer < geomReader->nLayers; iLayer++)
-  {
-    double r1 = geomReader->r[iLayer];
-    double r2 = geomReader->r[iLayer + 1];
+    // the unmerged grid
+    TEveStraightLineSet *grid = new TEveStraightLineSet("ECAL theta readout");
+    grid->SetLineColor(kViolet);
     for (int iTheta = 0; iTheta <= geomReader->nThetaBins; iTheta++)
     {
-      if (iTheta % geomReader->mergedCells_Theta[iLayer] != 0)
-        continue;
       double theta = geomReader->thetaMin + iTheta * geomReader->thetaGrid;
+      double r1 = geomReader->rMin;
+      double r2 = geomReader->rMax;
       double z1 = r1 * cos(theta) / sin(theta);
       double z2 = r2 * cos(theta) / sin(theta);
-      double r2tmp = r2;
       if (z1 < geomReader->zMax && z1 > geomReader->zMin)
       {
         if (z2 > geomReader->zMax)
         {
           z2 = geomReader->zMax;
-          r2tmp = z2 * sin(theta) / cos(theta);
+          r2 = z2 * sin(theta) / cos(theta);
         }
         if (z2 < geomReader->zMin)
         {
           z2 = geomReader->zMin;
-          r2tmp = z2 * sin(theta) / cos(theta);
+          r2 = z2 * sin(theta) / cos(theta);
         }
-        grid2->AddLine(z1, r1, 0.,
-                       z2, r2tmp, 0.);
-        grid2->AddLine(z1, -r1, 0.,
-                       z2, -r2tmp, 0.);
+        grid->AddLine(z1, r1, 0., z2, r2, 0.);
+        grid->AddLine(z1, -r1, 0., z2, -r2, 0.);
       }
     }
+    rhoZReadoutScene->AddElement(grid);
+    readout->AddElement(grid);
+    // by default we do not show the unmerged readout
+    grid->SetRnrSelf(false);
+    readoutsHiddenByDefault.insert(grid);
+
+    // the merged grid
+    TEveStraightLineSet *grid2 = new TEveStraightLineSet("ECAL theta readout merged");
+    grid2->SetLineColor(kViolet);
+    grid2->SetLineWidth(3);
+    for (int iLayer = 0; iLayer < geomReader->nLayers; iLayer++)
+    {
+      double r1 = geomReader->r[iLayer];
+      double r2 = geomReader->r[iLayer + 1];
+      for (int iTheta = 0; iTheta <= geomReader->nThetaBins; iTheta++)
+      {
+        if (iTheta % geomReader->mergedCells_Theta[iLayer] != 0)
+          continue;
+        double theta = geomReader->thetaMin + iTheta * geomReader->thetaGrid;
+        double z1 = r1 * cos(theta) / sin(theta);
+        double z2 = r2 * cos(theta) / sin(theta);
+        double r2tmp = r2;
+        if (z1 < geomReader->zMax && z1 > geomReader->zMin)
+        {
+          if (z2 > geomReader->zMax)
+          {
+            z2 = geomReader->zMax;
+            r2tmp = z2 * sin(theta) / cos(theta);
+          }
+          if (z2 < geomReader->zMin)
+          {
+            z2 = geomReader->zMin;
+            r2tmp = z2 * sin(theta) / cos(theta);
+          }
+          grid2->AddLine(z1, r1, 0.,
+                         z2, r2tmp, 0.);
+          grid2->AddLine(z1, -r1, 0.,
+                         z2, -r2tmp, 0.);
+        }
+      }
+    }
+    rhoZReadoutScene->AddElement(grid2);
+    readout->AddElement(grid2);
   }
-  rhoZReadoutScene->AddElement(grid2);
-  readout->AddElement(grid2);
 
   // the ECAL endcap readout: bins in rho and z in each wheel, on both sides
   // and above and below the beam axis
-  if (doEndcaps)
+  if (subDetectorShown("ecale"))
   {
     TEveStraightLineSet *ecalEndcapGrid = new TEveStraightLineSet("ECAL endcap rho-z readout");
     ecalEndcapGrid->SetLineColor(kViolet);
@@ -3351,9 +3089,9 @@ void EventDisplay::drawRhoZReadout()
     readout->AddElement(ecalEndcapGrid);
   }
 
-  // the muon tagger readout (with the full detector, where it is drawn): the
-  // edges of the theta bins, in the barrel and in the endcaps
-  if (showFullDetector)
+  // the muon tagger readout: the edges of the theta bins, in the barrel and
+  // in the endcaps
+  if (subDetectorShown("muonb") || subDetectorShown("muone"))
   {
     TEveStraightLineSet *muonGrid = new TEveStraightLineSet("Muon tagger theta readout");
     muonGrid->SetLineColor(kViolet);
@@ -3382,9 +3120,11 @@ void EventDisplay::drawRhoZReadout()
         break;
       if (theta <= 0.)
         continue;
-      addSegment(theta, geomReader->rMinMuonBarrel, geomReader->rMaxMuonBarrel, 0., geomReader->zMaxMuonBarrel);
-      addSegment(theta, geomReader->rMinMuonEndcap, geomReader->rMaxMuonEndcap,
-                 geomReader->zMinMuonEndcap, geomReader->zMaxMuonEndcap);
+      if (subDetectorShown("muonb"))
+        addSegment(theta, geomReader->rMinMuonBarrel, geomReader->rMaxMuonBarrel, 0., geomReader->zMaxMuonBarrel);
+      if (subDetectorShown("muone"))
+        addSegment(theta, geomReader->rMinMuonEndcap, geomReader->rMaxMuonEndcap,
+                   geomReader->zMinMuonEndcap, geomReader->zMaxMuonEndcap);
     }
     rhoZReadoutScene->AddElement(muonGrid);
     readout->AddElement(muonGrid);
@@ -3392,9 +3132,9 @@ void EventDisplay::drawRhoZReadout()
 
   // draw the HCAL readout segmentation in theta (rho-z view): in each layer,
   // the boundaries in z of the cells (not projective, see
-  // DetectorGeometry::HCalSegmentation), in the barrel and (with doEndcaps)
-  // the endcaps, on both sides and above and below the beam axis
-  if (doHCal)
+  // DetectorGeometry::HCalSegmentation), in the barrel and in the endcaps,
+  // on both sides and above and below the beam axis
+  if (subDetectorShown("hcalb") || subDetectorShown("hcale"))
   {
     TEveStraightLineSet *hcalRhoZReadout = new TEveStraightLineSet("HCAL theta readout");
     hcalRhoZReadout->SetLineColor(kViolet);
@@ -3414,8 +3154,9 @@ void EventDisplay::drawRhoZReadout()
         }
       }
     };
-    addLayers(geomReader->hcalBarrelSeg, geomReader->nLayersHCal);
-    if (doEndcaps)
+    if (subDetectorShown("hcalb"))
+      addLayers(geomReader->hcalBarrelSeg, geomReader->nLayersHCal);
+    if (subDetectorShown("hcale"))
       addLayers(geomReader->hcalEndcapSeg, geomReader->nLayersHCalEndCap);
     rhoZReadoutScene->AddElement(hcalRhoZReadout);
     readout->AddElement(hcalRhoZReadout);
@@ -3427,7 +3168,7 @@ void EventDisplay::writeGeometryCache()
   // write the geometry cache, now that the volumes that can be drawn are known
   if (geometryExtract)
   {
-    GeometryCache::write(geomFile, geometryCacheTag(), geometryCodeVersion, geometryExtract,
+    GeometryCache::write(geomFile, geometryCodeVersion, geometryExtract,
                          geometryExtracts, {geom, rhoPhiScene, rhoZScene});
     GeometryCache::deleteExtract(geometryExtract, true);
     geometryExtract = nullptr;
@@ -3994,11 +3735,6 @@ std::vector<ElectronSegment> EventDisplay::getElectronBremsstrahlungSegments(
   return segments;
 }
 
-std::string EventDisplay::geometryCacheTag() const
-{
-  return Form("fulldet%d_hcal%d_endcap%d", showFullDetector, doHCal, doEndcaps);
-}
-
 void EventDisplay::saveScreenshots(const std::string &prefix, int firstEvent, int nEventsToSave,
                                    const std::vector<std::string> &views, int width)
 {
@@ -4535,7 +4271,7 @@ TEveElementList *EventDisplay::subDetectorList(SubDetector &det)
   if (! det.list) {
     det.list = new TEveElementList(det.name.c_str());
     geom->AddElement(det.list);
-    if (! det.visibleByDefault)
+    if (! det.shownIn3D)
       det.list->SetRnrSelfChildren(false, false);
   }
   return det.list;

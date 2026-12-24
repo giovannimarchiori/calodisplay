@@ -195,8 +195,7 @@ void compact(const std::string& path)
 }
 }
 
-TEveGeoShapeExtract* GeometryCache::read(const std::string& geomFile, const std::string& tag,
-                                         const std::string& codeVersion)
+TEveGeoShapeExtract* GeometryCache::read(const std::string& geomFile, const std::string& codeVersion)
 {
   std::string path = cachePath(geomFile);
   if (!fs::exists(path))
@@ -204,10 +203,10 @@ TEveGeoShapeExtract* GeometryCache::read(const std::string& geomFile, const std:
   std::unique_ptr<TFile> file(TFile::Open(path.c_str(), "READ"));
   if (!file || file->IsZombie())
     return nullptr;
-  TNamed* info = dynamic_cast<TNamed*>(file->Get(("info_" + tag).c_str()));
+  TNamed* info = dynamic_cast<TNamed*>(file->Get("info"));
   if (!info || versionInfo(geomFile, codeVersion) != info->GetTitle())
     return nullptr;
-  TEveGeoShapeExtract* world = dynamic_cast<TEveGeoShapeExtract*>(file->Get(("world_" + tag).c_str()));
+  TEveGeoShapeExtract* world = dynamic_cast<TEveGeoShapeExtract*>(file->Get("world"));
   if (world)
     std::cout << "Reading the geometry (without the volumes that are never drawn) from the cache " << path << std::endl;
   return world;
@@ -236,7 +235,7 @@ void GeometryCache::mapExtracts(TEveGeoShapeExtract* extract, TEveElement* eleme
   }
 }
 
-void GeometryCache::write(const std::string& geomFile, const std::string& tag, const std::string& codeVersion,
+void GeometryCache::write(const std::string& geomFile, const std::string& codeVersion,
                           TEveGeoShapeExtract* world, const ExtractMap& extracts,
                           const std::vector<TEveElement*>& views)
 {
@@ -264,8 +263,16 @@ void GeometryCache::write(const std::string& geomFile, const std::string& tag, c
     std::cout << "WARNING: cannot write the geometry cache " << path << std::endl;
     return;
   }
-  world->Write(("world_" + tag).c_str(), TObject::kOverwrite);
-  TNamed info(("info_" + tag).c_str(), versionInfo(geomFile, codeVersion).c_str());
+  // remove the entries written by older versions (world_<tag> and info_<tag>,
+  // with a tag for each set of display options)
+  std::set<std::string> oldEntries;
+  for (TObject* obj : *file->GetListOfKeys())
+    if (std::string(obj->GetName()) != "world" && std::string(obj->GetName()) != "info")
+      oldEntries.insert(obj->GetName());
+  for (const std::string& name : oldEntries)
+    file->Delete((name + ";*").c_str());
+  world->Write("world", TObject::kOverwrite);
+  TNamed info("info", versionInfo(geomFile, codeVersion).c_str());
   info.Write(nullptr, TObject::kOverwrite);
   // compact the file when more than half of it is not used by the entries
   // (the space left by the entries that were overwritten, also beyond the end

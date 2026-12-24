@@ -8,8 +8,7 @@
 // The geometry files contain all the volumes of the detector (~850k for
 // ALLEGRO o1_v03), but only a small fraction of them is drawn: reading,
 // building and projecting all of them dominates the startup time.
-// The first time a geometry is used with a set of display options, the full
-// geometry is read; once the display is set up, the volumes that can be drawn
+// The first time a geometry is used, the full geometry is read; once the display is set up, the volumes that can be drawn
 // in one of the views are determined, and the geometry pruned of the others
 // is written to a cache file, which is used the following times.
 //
@@ -31,11 +30,10 @@ namespace GeometryCache
 // the element created by TEveGeoShape::ImportShapeExtract for each extract
 using ExtractMap = std::unordered_map<TEveElement*, TEveGeoShapeExtract*>;
 
-// the cached geometry of geomFile for the display options in tag, or
-// nullptr if there is none or it is not up to date (the geometry file or
-// the code that decides what is drawn, identified by codeVersion, changed)
-TEveGeoShapeExtract* read(const std::string& geomFile, const std::string& tag,
-                          const std::string& codeVersion);
+// the cached geometry of geomFile, or nullptr if there is none or it is not
+// up to date (the geometry file or the code that decides what is drawn,
+// identified by codeVersion, changed)
+TEveGeoShapeExtract* read(const std::string& geomFile, const std::string& codeVersion);
 
 // map the elements created by TEveGeoShape::ImportShapeExtract(extract) to
 // their extract: to be called right after the import, before the elements
@@ -50,8 +48,10 @@ void mapExtracts(TEveGeoShapeExtract* extract, TEveElement* element, ExtractMap&
 // write it to the cache.
 // A volume can be drawn if all its ancestors in a view draw their children
 // (then it is drawn, or it can be turned on in the browser).
-// The extracts that are pruned are deleted.
-void write(const std::string& geomFile, const std::string& tag, const std::string& codeVersion,
+// The extracts that are pruned are deleted. The entries of the cache file
+// written by older versions of calodisplay (one for each set of display
+// options) are removed.
+void write(const std::string& geomFile, const std::string& codeVersion,
            TEveGeoShapeExtract* world, const ExtractMap& extracts,
            const std::vector<TEveElement*>& views);
 

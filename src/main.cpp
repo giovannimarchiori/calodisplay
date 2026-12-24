@@ -29,18 +29,14 @@ std::string usage(bool verbose = false)
 {
   EventDisplay aDisplay;
   std::string use = "Usage:\n\n";
-  use += "calodisplay [-h] [--nog4] [--fulldet] [--dohcal] [--doendcap] [--nocache] [--debug] [-g|--geometry <geomFile.root>] [--constants <constants.json>] [--writeconstants <constants.json>] [-e|--events <eventFile.root>] [-c|--config <configFile.json>] [--set <key>=<value>] [-s|--skipEvents <nevents>]\n";
+  use += "calodisplay [-h] [--nocache] [--debug] [-g|--geometry <geomFile.root>] [--constants <constants.json>] [--writeconstants <constants.json>] [-e|--events <eventFile.root>] [-c|--config <configFile.json>] [--set <key>=<value>] [-s|--skipEvents <nevents>]\n";
   use += "            [--screenshots <prefix> [--nevents <n>] [--views <views>] [--width <pixels>]\n";
   use += "            [--focus <cluster|track|track+cluster|all>[:<scale>]] [--camera <view>=<values>]]\n\n";
   use += "-h|--help           : print this help, with the default values of the options, and exit\n";
-  use += "--nog4              : use a simplified geometry rather than the G4 geometry\n";
-  use += "--fulldet           : show the full detector (otherwise only the ECAL is shown)\n";
-  use += "--dohcal            : show the HCAL volumes and readout (not necessary if --fulldet is set)\n";
-  use += "--doendcap          : show the ECAL and (with --dohcal) HCAL endcaps (not necessary if --fulldet is set)\n";
   use += "--nocache           : read the full G4 geometry, not the one without the volumes that are never drawn\n";
   use += "                      from the geometry cache (slower, but all the volumes can be turned on in the browser)\n";
   use += "-g|--geometry <geomFile.root> : the G4 geometry of the detector (searched also in the installation\n";
-  use += "                      directory)\n";
+  use += "                      directory; if it does not exist, only the readout and the event are drawn)\n";
   use += "--constants <constants.json> : the constants of the geometry and of the readout (dimensions,\n";
   use += "                      segmentation, ...; searched also in the installation directory). Default:\n";
   use += "                      <geomFile>.constants.json, with <geomFile> without .root, if it exists, otherwise\n";
@@ -50,7 +46,7 @@ std::string usage(bool verbose = false)
   use += "-c|--config <configFile.json> : the configuration of the display (collections to draw, energy\n";
   use += "                      thresholds, ...; searched also in the installation directory)\n";
   use += "--set <key>=<value> : set a parameter of the configuration (overriding the configuration file),\n";
-  use += "                      e.g. --set drawCaloClusters=true (can be repeated)\n";
+  use += "                      e.g. --set drawCaloClusters=true or --set hiddenSubDetectors=vtx,dch (can be repeated)\n";
   use += "-s|--skipEvents <nevents> : start from event <nevents> (the first one is 0)\n";
   use += "--debug             : display extended information on the console during execution\n";
   use += "                      (including the warnings of ROOT about the classes of the event file without a dictionary)\n";
@@ -184,31 +180,7 @@ int main(int argc, char *argv[])
     {
       std::string_view arg = args[i];
 
-      if (arg == "--nog4")
-      {
-        display.useG4geom = false;
-        continue;
-      }
-
-      else if (arg == "--dohcal")
-      {
-        display.doHCal = true;
-        continue;
-      }
-
-      else if (arg == "--doendcap")
-      {
-        display.doEndcaps = true;
-        continue;
-      }
-
-      else if (arg == "--fulldet")
-      {
-        display.showFullDetector = true;
-        continue;
-      }
-
-      else if (arg == "--set")
+      if (arg == "--set")
       {
         if (i == args.size() - 1)
           throw std::runtime_error("missing <key>=<value> after --set option!");
@@ -361,13 +333,9 @@ int main(int argc, char *argv[])
     return EXIT_FAILURE;
   }
 
-  // check if the files exist (the geometry also in the installation directory)
+  // check if the files exist (the geometry also in the installation
+  // directory; without it, the volumes of the detector are not drawn)
   display.geomFile = PathUtils::findFile(display.geomFile);
-  if (display.useG4geom && !std::filesystem::exists(display.geomFile))
-  {
-    std::cerr << "G4 geometry file " << display.geomFile << " does not exist!!!" << std::endl;
-    return EXIT_FAILURE;
-  }
   // the constants of the geometry: the file given, or the one next to the
   // geometry file, if it exists
   if (display.constantsFile != "")
@@ -390,20 +358,6 @@ int main(int argc, char *argv[])
   if (display.evtFile != "" && !std::filesystem::exists(display.evtFile))
   {
     std::cerr << "Event file " << display.evtFile << " does not exist!!!" << std::endl;
-    return EXIT_FAILURE;
-  }
-
-  // the full detector includes the HCAL and the endcaps
-  if (display.showFullDetector)
-  {
-    display.doHCal = true;
-    display.doEndcaps = true;
-  }
-
-  // check if there are some conflicting options
-  if (!display.useG4geom && display.showFullDetector)
-  {
-    std::cerr << "Conflicting options --nog4 and --fulldet selected: simplified geometry not implemented for full detector!!!" << std::endl;
     return EXIT_FAILURE;
   }
 

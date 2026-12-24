@@ -111,9 +111,6 @@ public:
   /******************************************************************************/
 
   bool debug = false;
-  bool doHCal = false;
-  bool doEndcaps = false;
-  bool showFullDetector = false;
   bool drawClustersBarycenterVsLayer = true;
 
   bool useTransparencies = false;
@@ -126,11 +123,11 @@ public:
   float HitEnergyThreshold = 0.0;
   float CellEnergyThreshold = 0.0;
   // (the min cluster energy is set for each set of clusters, see ClusterSet)
-  // max radius for propagator
+  // max radius for propagator (see buildGeometry)
   float rMax = 0.0;
 
-  // G4 geometry file
-  bool useG4geom = true;
+  // G4 geometry file (if it does not exist, the volumes of the detector are
+  // not drawn, only the readout and the event)
   std::string geomFile = "data/ALLEGRO_o1_v03.root";
   int detectorVersion = 3;
   // JSON file with the constants of the geometry and of the readout (if
@@ -238,12 +235,6 @@ public:
   // (set when the event file is opened)
   std::vector<ClusterSet> clusterSets;
 
-  //
-  TEveGeoShape *ecalbarrel = nullptr;
-  TEveElementList *ecalendcap = nullptr;
-  TEveGeoShape *hcalbarrel = nullptr;
-  TEveElementList *hcalendcap = nullptr;
-
   // the various views/scenes/projection managers
   TEveViewer *rhoPhiView = nullptr;
   TEveViewer *rhoZView = nullptr;
@@ -265,8 +256,6 @@ public:
   // geometry cache, and the elements created from it
   TEveGeoShapeExtract* geometryExtract = nullptr;
   GeometryCache::ExtractMap geometryExtracts;
-  // identifies the display options that change which volumes are drawn
-  std::string geometryCacheTag() const;
 
   // the list of the readout elements
   TEveElementList *readout = nullptr;
@@ -482,14 +471,30 @@ public:
 private:
   struct SubDetector
   {
-    std::string name;
+    std::string key;    // short name, used in hiddenSubDetectors
+    std::string name;   // name of its elements in the browser
     std::string regex;  // regular expression for the volume name (empty: use contains)
     std::vector<std::string> contains;
     TEveElementList* list = nullptr;
-    bool visibleByDefault = true;
+    // shown in 3D at startup (the MDI, the beampipe and the LumiCal, which
+    // hide the inner detectors, are not, but they are shown in rho-z)
+    bool shownIn3D = true;
     std::function<void(TEveElement*, SubDetector&)> handler;
+    // the elements of the geometry created by the handler
+    std::vector<TEveElement*> elements;
   };
   std::vector<SubDetector> m_subDetectors;
+  // the keys of the subdetectors that are not drawn (hiddenSubDetectors in
+  // the configuration): neither their volumes, which can be turned on in the
+  // browser, nor their readout
+  std::set<std::string> hiddenSubDetectors;
+  bool subDetectorShown(const std::string &key) const { return hiddenSubDetectors.count(key) == 0; }
+  // the table of the subdetectors
+  void defineSubDetectors();
+  // read hiddenSubDetectors from the configuration
+  void readHiddenSubDetectors();
+  // in a projection of the geometry: hide the subdetectors in hiddenSubDetectors
+  void hideSubDetectors(TEveElement *projectedGeometry);
 
   SubDetector* findSubDetector(TString const& s);
   // the list of the elements of a subdetector, created at the first call
@@ -507,10 +512,7 @@ private:
   // in the projections: the drawn volumes in the list (e.g. the 50 um thick
   // sensors of the vertex detector), projected with a finer resolution
   void showThinVolumes(TEveElement *list);
-  // in the projections: the active elements in the LAr bath of the ECAL barrel
-  // (calorimeters only mode), optionally without the cryostat side
-  void showECalBathCells(TEveElement *projectedGeometry, bool hideCryoSide);
-  // in the projections: the content of the ECAL barrel (full detector), with
+  // in the projections: the content of the ECAL barrel, with
   // optionally transparent active layers
   void showECalBarrelContent(TEveElement *ecalBarrel, bool transparentActiveLayers);
   // in the projected ECAL endcap, show the cryostat and, in the LAr bath, the
@@ -528,14 +530,11 @@ private:
   void createMainWindow();
   // create the geometry (returns false if it cannot be read)
   bool buildGeometry();
-  // the G4 geometry, from the geometry cache or the geometry file
+  // the G4 geometry, from the geometry cache or the geometry file (without
+  // the geometry file, no volume)
   bool buildG4Geometry();
-  // the full detector (--fulldet), with the handlers of the subdetectors
-  void buildFullDetector(TEveElement *world);
-  // the calorimeters only (returns false if the ECAL barrel is not found)
-  bool buildCalorimeters(TEveElement *world);
-  // the simplified geometry, from the calculated dimensions (--nog4)
-  void buildSimplifiedGeometry();
+  // the subdetectors, with their handlers
+  void buildSubDetectors(TEveElement *world);
   // the rho-phi and rho-z views: the projection of the geometry and the readout
   void createRhoPhiView();
   // project the geometry and the readout in the views (once, when they are
