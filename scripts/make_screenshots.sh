@@ -64,9 +64,9 @@ trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; echo "${s%"${s##*[![:spac
 # produce the events of a sample with run.py, and record the output file
 generate() {
   local name=$1 runopts=$2
-  # extra options
-  # runopts="${runopts} --savehits --savecells --conformaltracks"
-  runopts="${runopts} --savehits --savecells --tracks --nosim"
+  # extra options: both the GenFit tracks (FittedTracks) and the conformal
+  # tracks (ConformalSiTracks, used by config.json)
+  runopts="${runopts} --savehits --savecells --tracks --conformaltracks --nosim"
   echo "=== $name: producing $NEVENTS events with run.py $runopts"
   local stamp
   stamp=$(mktemp)
