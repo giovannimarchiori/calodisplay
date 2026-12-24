@@ -88,14 +88,14 @@ source setup.sh
 
 Execute with e.g.
 ```
-calodisplay -g data/ALLEGRO_o1_v03.root -e data/allegro_o1_v03_evts_10_pdg_11_MomentumMinMax_10.0_10.0_GeV_ThetaMinMax_90.0_90.0_PhiMinMax_0_360_HCal_ON_digi_reco.root -c config.json
+calodisplay -g data/ALLEGRO_o1_v03.root -e data/allegro_o1_v03_evts_10_pdg_11_MomentumMinMax_10.0_10.0_GeV_ThetaMinMax_90.0_90.0_PhiMinMax_0_360_HCal_ON_digi_reco.root -c config_o1.json
 ```
 Execute with `calodisplay -h` to see available options:
 - `-g|--geometry <geomFile.root>`: ROOT file with the detector geometry (if it does not exist, a warning is printed and only the readout grids and the event are drawn, without the volumes of the detector)
 - `--constants <constants.json>`: JSON file with the constants of the geometry and of the readout (default: `<geomFile>.constants.json`, if it exists; see [Detector geometry](#detector-geometry))
 - `--writeconstants <constants.json>`: write the constants of the geometry used to a JSON file
 - `-e|--events <eventFile.root>`: EDM4hep file with the events to display
-- `-c|--config <configFile.json>`: configuration file (default: `config.json`)
+- `-c|--config <configFile.json>`: configuration file (default: `config_o2.json` if the name of the geometry file contains `_o2_`, otherwise `config_o1.json`; see [Configuration](#configuration))
 - `-s|--skipEvents <nevents>`: number of the first event to display
 - `--nocache`: read the full G4 geometry, not the one without the volumes that are never drawn from the geometry cache (see below)
 - `--debug`: display extended information on the console during execution (including the warnings of ROOT about the classes of the event file without a dictionary)
@@ -114,7 +114,7 @@ The constants of the geometry and of the readout (dimensions of the calorimeters
 Inside a VNC session, OpenGL applications use software rendering (Mesa llvmpipe), even if the machine has a GPU, and the display can be slow.
 If the machine has a GPU and [VirtualGL](https://virtualgl.org) is installed and configured, run the event display with `vglrun` to render on the GPU:
 ```
-vglrun calodisplay -g data/ALLEGRO_o1_v03.root -e <events.root> -c config.json
+vglrun calodisplay -g data/ALLEGRO_o1_v03.root -e <events.root> -c config_o1.json
 ```
 Check that `vglrun glxinfo -B` reports the GPU as renderer.
 
@@ -127,7 +127,13 @@ The navigation bar at the bottom contains:
 - a button to show the current camera location and zoom level
 
 ### Configuration
-The configuration is read from a JSON file (see `config.json`), containing a map of key-value strings. Keys not specified in the file keep their default values (see `src/DisplayConfig.cpp`). The main keys are:
+The configuration is read from a JSON file, containing a map of key-value strings. Two configurations are provided, which differ only in the collections of the main tracker:
+- `config_o1.json`: for the ALLEGRO o1 models (o1_v03, o1_v04), with the drift chamber (collections `DCHCollection`, `DCHDigis`)
+- `config_o2.json`: for the ALLEGRO o2 models (o2_v01), with the straw tube tracker (collections `STTCollection`, `STTDigis`)
+
+Without `-c`, the configuration is chosen from the name of the geometry file (`config_o2.json` if it contains `_o2_`, otherwise `config_o1.json`).
+
+Keys not specified in the file keep their default values (see `src/DisplayConfig.cpp`). The main keys are:
 - `drawXXX` (`true`/`false`): whether to draw a given type of objects, e.g. `drawGenParticles`, `drawTracks`, `drawVertexHits`, `drawMainTrackerDigis`, `drawECalBarrelHits`, `drawECalBarrelCells`, `drawHCalEndcapCells`, `drawMuonHits`, `drawTopoClusters`, `drawCaloClusters`, `drawMuonClusters`, `drawClusterDirection`, `drawClusterBarycenters`, ...
 - collection names, e.g. `genParticles`, `tracks`, `vertexBarrelHits`, `mainTrackerDigis`, `ecalBarrelHits`, `ecalBarrelCells`, `hcalEndcapCells`, `muonBarrelCells`, `topoClusters`, `topoClusterCells`, `caloClusters`, `caloClusterCells`, `muonClusters` (the sliding-window clusters in the muon tagger, e.g. `MuonCaloClusters`), ...
 - energy thresholds in GeV: `energyThresholdParticles`, `energyThresholdHits`, `energyThresholdCells`, `energyThresholdClusters`, `energyThresholdMuonClusters` (for the clusters in the muon tagger, whose energies are of O(0.1 GeV))

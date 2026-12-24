@@ -23,7 +23,17 @@
 
 using namespace std;
 
-std::string configFile = "config.json";
+// (if empty, chosen from the name of the geometry file, see defaultConfigFile)
+std::string configFile = "";
+
+// the default configuration for a geometry file: config_o2.json for the
+// ALLEGRO o2 models (with the straw tube tracker), config_o1.json otherwise
+// (with the drift chamber)
+std::string defaultConfigFile(const std::string &geomFile)
+{
+  return std::filesystem::path(geomFile).filename().string().find("_o2_") != std::string::npos ? "config_o2.json"
+                                                                                               : "config_o1.json";
+}
 
 std::string usage(bool verbose = false)
 {
@@ -44,7 +54,9 @@ std::string usage(bool verbose = false)
   use += "--writeconstants <constants.json> : write the constants of the geometry used to a file\n";
   use += "-e|--events <eventFile.root> : the events to display (without it, only the detector is shown)\n";
   use += "-c|--config <configFile.json> : the configuration of the display (collections to draw, energy\n";
-  use += "                      thresholds, ...; searched also in the installation directory)\n";
+  use += "                      thresholds, ...; searched also in the installation directory). Default:\n";
+  use += "                      config_o2.json for the ALLEGRO o2 models (geometry file with _o2_ in its name,\n";
+  use += "                      straw tube tracker), config_o1.json otherwise (drift chamber)\n";
   use += "--set <key>=<value> : set a parameter of the configuration (overriding the configuration file),\n";
   use += "                      e.g. --set drawCaloClusters=true or --set hiddenSubDetectors=vtx,dch (can be repeated)\n";
   use += "-s|--skipEvents <nevents> : start from event <nevents> (the first one is 0)\n";
@@ -74,7 +86,7 @@ std::string usage(bool verbose = false)
     use += aDisplay.evtFile;
     use += "\n";
     use += "  configFile: ";
-    use += configFile;
+    use += configFile.empty() ? defaultConfigFile(aDisplay.geomFile) : configFile;
     use += "\n";
     use += "\n";
   }
@@ -140,23 +152,30 @@ int main(int argc, char *argv[])
     }
   }
 
-  // check if -c or --config options, to load default configuration
+  // check if -c or --config options, to load default configuration (and the
+  // geometry file, which sets the configuration if it is not given)
+  std::string geomFileForConfig = display.geomFile;
   for (unsigned int i = 0; i < args.size(); i++)
   {
     std::string_view arg = args[i];
-    if (arg == "-c" || arg == "--config")
+    if (arg == "-c" || arg == "--config" || arg == "-g" || arg == "--geometry")
     {
       if (i == args.size() - 1)
       {
-        throw std::runtime_error("missing config file after -c/--config option!");
+        throw std::runtime_error("missing file after " + std::string(arg) + " option!");
       }
-      else
+      else if (arg == "-c" || arg == "--config")
       {
         configFile = args[i+1];
       }
-      break;
+      else
+      {
+        geomFileForConfig = args[i+1];
+      }
     }
   }
+  if (configFile.empty())
+    configFile = defaultConfigFile(geomFileForConfig);
 
   // check that config file exists (also in the installation directory)
   configFile = PathUtils::findFile(configFile);

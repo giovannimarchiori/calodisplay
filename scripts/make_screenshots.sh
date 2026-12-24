@@ -67,7 +67,7 @@ trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; echo "${s%"${s##*[![:spac
 generate() {
   local name=$1 runopts=$2
   # extra options: both the GenFit tracks (FittedTracks) and the conformal
-  # tracks (ConformalSiTracks, used by config.json)
+  # tracks (ConformalSiTracks, used by config_o1.json)
   runopts="${runopts} --savehits --savecells --tracks --conformaltracks"
   # the simulated events are reused if their file exists, otherwise they are
   # simulated: the name of the file is taken from the reconstruction command
@@ -107,7 +107,7 @@ screenshots() {
   local file
   file=$(cat "$OUTDIR/$name.file")
   echo "=== $name: screenshots of $file"
-  (cd "$CALODISPLAY_DIR" && $VGLRUN dist/calodisplay $COMMON_DISPOPTS $dispopts -e "$file" -c config.json \
+  (cd "$CALODISPLAY_DIR" && $VGLRUN dist/calodisplay $COMMON_DISPOPTS $dispopts -e "$file" -c config_o1.json \
      --screenshots "$OUTDIR/$name" --nevents "$NEVENTS" --width "$WIDTH" < /dev/null > "$OUTDIR/$name.log" 2>&1) \
     || { echo "ERROR: calodisplay failed for $name, see $OUTDIR/$name.log"; return 1; }
   grep "Screenshot saved" "$OUTDIR/$name.log" | sed 's/^/    /'
