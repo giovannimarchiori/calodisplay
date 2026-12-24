@@ -399,8 +399,13 @@ int main(int argc, char *argv[])
   displayConfig.print();
 
   // start the application
-  argc = 0;
-  argv = nullptr;
+  // ROOT gets only the name of the program, not the options of calodisplay
+  // (argc = 0 makes ROOT 6.42 crash: TApplication::GetOptions parses
+  // argc - 1 arguments after argv[0])
+  static char appName[] = "calodisplay";
+  static char *appArgv[] = {appName, nullptr};
+  argc = 1;
+  argv = appArgv;
   if (screenshotPrefix != "")
   {
     // (not a TRint, which would quit at the end of the standard input, e.g.
