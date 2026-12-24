@@ -17,4 +17,10 @@
 #pragma link C++ class EventReader;
 #pragma link C++ class EventDisplay;
 #pragma link C++ class DisplayConfig;
+// the string parameters of the metadata of the event file (GPStringValues),
+// read with TTreeReader, which needs a compiled collection proxy (without it,
+// on some installations of ROOT: "Error in <TTreeReaderValueBase>: The class
+// requested (vector<vector<string> >) ... does not have a compiled
+// CollectionProxy")
+#pragma link C++ class std::vector<std::vector<std::string> >+;
 #endif
