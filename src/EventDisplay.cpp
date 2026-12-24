@@ -93,6 +93,72 @@ std::string mainTrackerName(const std::string &collection)
   return "Main tracker";
 }
 
+// a track state: point of closest approach (mm), direction phi and curvature
+// omega (1/mm) in the transverse plane, and tanLambda (EDM4hep convention)
+struct HelixState
+{
+  double x, y, z, phi, omega, tanLambda;
+};
+
+// point of the helix of a track state at the transverse arc length s (mm,
+// negative before the state). The direction phi - omega * s turns
+// counterclockwise for omega < 0 (negative charge in a field along +z)
+TEveVectorD helixPoint(const HelixState &h, double s)
+{
+  const double phi = h.phi - h.omega * s;
+  double dx, dy;
+  if (std::fabs(h.omega * s) < 1e-9)
+  {
+    dx = s * std::cos(h.phi);
+    dy = s * std::sin(h.phi);
+  }
+  else
+  {
+    dx = (std::sin(h.phi) - std::sin(phi)) / h.omega;
+    dy = (std::cos(phi) - std::cos(h.phi)) / h.omega;
+  }
+  return TEveVectorD(h.x + dx, h.y + dy, h.z + h.tanLambda * s);
+}
+
+// transverse arc length (mm) from the track state a to the state b, from
+// their distance and the change of direction between them, or a negative value
+// if b does not continue the track from a. On an arc, the direction of the
+// chord is the mean of the directions at its ends: b is rejected if they
+// differ by more than 0.2 rad (b behind a, or off its direction, as the states
+// of some badly fitted tracks), which allows for a change of curvature along
+// the track (e.g. by bremsstrahlung)
+double arcLength(const HelixState &a, const HelixState &b)
+{
+  const double dx = b.x - a.x, dy = b.y - a.y;
+  const double chord = std::hypot(dx, dy);
+  if (chord < 1e-3)
+    return -1.;
+  const double dphi = std::remainder(b.phi - a.phi, 2. * M_PI);
+  if (std::fabs(std::remainder(std::atan2(dy, dx) - (a.phi + 0.5 * dphi), 2. * M_PI)) > 0.2)
+    return -1.;
+  return std::fabs(dphi) > 1e-6 ? chord * 0.5 * dphi / std::sin(0.5 * dphi) : chord;
+}
+
+// points (mm) of the track from the state a to the state b, at transverse arc
+// length L from a: the helix of a, which goes to the helix of b, so that the
+// track passes through both states with their direction and its curvature
+// changes smoothly between them (e.g. when an electron loses energy by
+// bremsstrahlung). The weight of b grows as 3t^2 - 2t^3 (t = s/L), whose
+// derivative is zero at both states. The point a is not included
+std::vector<TEveVectorD> blendedHelix(const HelixState &a, const HelixState &b, double L, double step)
+{
+  std::vector<TEveVectorD> points;
+  const int n = std::max(2, (int)std::ceil(L / step));
+  for (int i = 1; i <= n; i++)
+  {
+    const double s = L * i / n;
+    const double t = s / L;
+    const double w = t * t * (3. - 2. * t);
+    points.push_back(helixPoint(a, s) * (1. - w) + helixPoint(b, s - L) * w);
+  }
+  return points;
+}
+
 // names of the parents of the MC particle ip (e.g. "pi0" for the photons of a
 // pi0 decay), from the links to its parents, or an empty string if it has none.
 // A name that appears more than once is written with the number of times (the
@@ -1124,7 +1190,54 @@ void EventDisplay::drawTracks()
                                            TEveVectorD(pxState, pyState, pzState)));
         }
         if (debug) track->PrintPathMarks();
-        // could also save decay ...
+
+        // the points of the track are computed here, not by the propagator:
+        // forced through the track states (fit references), for tracks with
+        // small pz (theta close to 90 deg) the propagator finds the crossing
+        // of a state from its z coordinate, and a difference of a few microns
+        // in z between the state and the helix distorts the track by
+        // centimeters. From each state to the next one along the track, the
+        // helix of the first state goes to the helix of the second (see
+        // blendedHelix), then the propagator continues from the last state to
+        // its bounds
+        std::vector<HelixState> path;
+        for (int i : {1, 2, 3, 4, 0}) {
+          if (x[i] < -1e8)
+            continue;
+          const HelixState state{x[i], y[i], z[i], phi[i], omega[i], tanLambda[i]};
+          // (a state that does not continue the track from the previous one
+          // is only drawn as a cross, see arcLength)
+          if (path.empty() || arcLength(path.back(), state) > 0.)
+            path.push_back(state);
+        }
+        track->SetNextPoint(path[0].x * mm, path[0].y * mm, path[0].z * mm);
+        for (size_t k = 1; k < path.size(); k++) {
+          // steps of at most 20 cm, and of at most 1 mm from the arc, as the
+          // propagator (the points of the track are drawn)
+          const double maxOmega = std::max({std::fabs(path[k - 1].omega), std::fabs(path[k].omega), 1e-9});
+          const double step = std::min(200., std::sqrt(8. * 1. / maxOmega));
+          for (const TEveVectorD &point : blendedHelix(path[k - 1], path[k], arcLength(path[k - 1], path[k]), step))
+            track->SetNextPoint(point.fX * mm, point.fY * mm, point.fZ * mm);
+        }
+        const HelixState &last = path.back();
+        TEveTrackPropagator *prop = tracks->GetPropagator();
+        const TEveVectorD lastV(last.x * mm, last.y * mm, last.z * mm);
+        if (!TEveTrackPropagator::IsOutsideBounds(lastV, prop->GetMaxR() * prop->GetMaxR(), prop->GetMaxZ())) {
+          const double pxyLast = FCT * bField / std::max(std::fabs(last.omega), 1e-12);
+          TEveVectorD lastP(pxyLast * std::cos(last.phi), pxyLast * std::sin(last.phi), pxyLast * last.tanLambda);
+          prop->InitTrack(lastV, MathUtils::sign(last.omega));
+          prop->GoToBounds(lastP);
+          TEvePointSet tail;
+          prop->FillPointSet(&tail);
+          prop->ResetTrack();
+          for (Int_t i = 1; i < tail.Size(); i++) {
+            float tx, ty, tz;
+            tail.GetPoint(i, tx, ty, tz);
+            track->SetNextPoint(tx, ty, tz);
+          }
+        }
+        // (not recomputed by TEveTrackList::MakeTracks)
+        track->SetLockPoints(true);
         tracks->AddElement(track);
       }
     }
@@ -1133,10 +1246,8 @@ void EventDisplay::drawTracks()
     // the track states, as crosses in a point set of each track, and not as
     // path marks of the propagator, so that their size follows the zoom of
     // each view (see MarkerScaler): the path marks are drawn with the marker
-    // of the propagator, which is shared by the projected tracks. As for the
-    // path marks, only the states reached by the propagation are drawn. In
-    // white, not to be confused with the yellow digis of the tracker around
-    // them
+    // of the propagator, which is shared by the projected tracks. In white,
+    // not to be confused with the yellow digis of the tracker around them
     for (TEveElement::List_i it = tracks->BeginChildren(); it != tracks->EndChildren(); ++it)
     {
       TEveTrack *track = dynamic_cast<TEveTrack *>(*it);
@@ -1145,9 +1256,9 @@ void EventDisplay::drawTracks()
       const TEveTrack::vPathMark_t &marks = track->RefPathMarks();
       TEvePointSet *states = new TEvePointSet("track states");
       states->SetElementTitle(Form("track states of %s", track->GetElementName()));
-      for (Int_t i = 0; i < track->GetLastPMIdx() && i < (Int_t)marks.size(); ++i)
-        if (marks[i].fType == TEvePathMarkD::kReference)
-          states->SetNextPoint(marks[i].fV.fX, marks[i].fV.fY, marks[i].fV.fZ);
+      for (const TEvePathMarkD &mark : marks)
+        if (mark.fType == TEvePathMarkD::kReference)
+          states->SetNextPoint(mark.fV.fX, mark.fV.fY, mark.fV.fZ);
       states->SetMarkerStyle(2);
       states->SetMarkerColor(kWhite);
       // without scaling, the size of the path marks (crosses 8 cm wide)
