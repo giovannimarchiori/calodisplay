@@ -39,7 +39,7 @@ It works with ALLEGRO models o1_v03, o1_v04 and o2_v01 as of December 2026.
       <em>A photon in the barrel (rho-phi view) - SW ECAL cluster</em>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="doc/piminus_endcap_ev0_rhoz.png" alt="Charged pion in the endcap, rho-z view" width="100%"><br>
+      <img src="doc/piminus_endcap_ev2_rhoz.png" alt="Charged pion in the endcap, rho-z view" width="100%"><br>
       <em>A negative pion in the endcap (rho-z view) - track and topological ECAL+HCAL cluster</em>
     </td>
   </tr>
@@ -49,7 +49,7 @@ It works with ALLEGRO models o1_v03, o1_v04 and o2_v01 as of December 2026.
       <em>A K0L in the barrel (rho-phi view) - topological ECAL+HCAL cluster</em>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="doc/muminus_barrel_ev0_rhophi.png" alt="Muon in the barrel, rho-phi view" width="100%"><br>
+      <img src="doc/muminus_barrel_ev2_rhophi.png" alt="Muon in the barrel, rho-phi view" width="100%"><br>
       <em>A negative muon in the barrel (rho-phi view) - track, SW ECAL+HCAL and MUON clusters</em>
     </td>
   </tr>
