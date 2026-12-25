@@ -48,6 +48,9 @@ BUILD_INFO=$(BIN_DIR)/build-info.txt
 # Binary executable file names with path
 EXECUTABLE=$(BIN_DIR)/$(APP_NAME)
 EXECUTABLE_LOCAL=$(BIN_DIR)/$(APP_NAME)-local
+# converter of the GDML geometry to ROOT (util/gdml2eve.C, which includes
+# src/GdmlGeometry.cpp)
+GDML2EVE=$(BIN_DIR)/gdml2eve
 
 # Define list of header files (.h), source files (.cpp) and object files (.o)
 H_EXT = h
@@ -83,7 +86,7 @@ all: production
 # Note: objects are not rebuilt when switching between production/release/debug,
 # run 'make clean' first
 production: CXXFLAGS+=-O3
-production: $(EXECUTABLE)
+production: $(EXECUTABLE) $(GDML2EVE)
 
 # Add -O3 optimization level for the test release
 release: CXXFLAGS+=-O3
@@ -114,7 +117,7 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp
 # are drawn, which identifies the geometry caches it wrote: rewritten only if
 # the hash changes
 GEOMETRY_CODE_VERSION=$(OBJ_DIR)/GeometryCodeVersion.h
-$(GEOMETRY_CODE_VERSION): $(SRC_DIR)/EventDisplay.cpp $(SRC_DIR)/GeometryCache.cpp scripts/geometry_code_version.sh
+$(GEOMETRY_CODE_VERSION): $(SRC_DIR)/EventDisplay.cpp $(SRC_DIR)/GeometryCache.cpp $(SRC_DIR)/GdmlGeometry.cpp scripts/geometry_code_version.sh
 	$(dir_guard)
 	@scripts/geometry_code_version.sh $(SRC_DIR) > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
@@ -136,6 +139,12 @@ $(SHARED_LIBRARY_PATH): $(LIB_OBJECTS) $(DICT_OBJ)
 $(EXECUTABLE): $(MAIN_OBJECT) $(SHARED_LIBRARY_PATH)
 	@echo "Linking "$@
 	$(CXX) -o $@ $(MAIN_OBJECT) $(SHARED_LIBRARY_PATH) $(LIBS)
+
+# Target for the converter of the GDML geometry (standalone, without the library)
+$(GDML2EVE): util/gdml2eve.C $(SRC_DIR)/GdmlGeometry.cpp $(SRC_DIR)/GdmlGeometry.h
+	$(dir_guard)
+	@echo "Compiling and linking "$@
+	$(CXX) $(CXXFLAGS) -x c++ $< -x none -o $@ $(LDFLAGS) $(LIBS)
 
 # Target for linking the test release and development executable
 # We assign relative .so search path (./) to the executable

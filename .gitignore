@@ -10,3 +10,4 @@ old_stuff
 screenshots/*
 claude.txt
 util/gdml2eve_C*
+*.gdml.gz

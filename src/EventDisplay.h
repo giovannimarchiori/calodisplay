@@ -126,9 +126,10 @@ public:
   // max radius for propagator (see buildGeometry)
   float rMax = 0.0;
 
-  // G4 geometry file (if it does not exist, the volumes of the detector are
-  // not drawn, only the readout and the event)
-  std::string geomFile = "data/ALLEGRO_o1_v03.root";
+  // G4 geometry file: GDML, or ROOT written by util/gdml2eve.C (if it does
+  // not exist, the volumes of the detector are not drawn, only the readout
+  // and the event)
+  std::string geomFile = "data/ALLEGRO_o1_v03.gdml";
   int detectorVersion = 3;
   // JSON file with the constants of the geometry and of the readout (if
   // empty, the default values for detectorVersion are used), and file to

@@ -39,17 +39,18 @@ std::string usage(bool verbose = false)
 {
   EventDisplay aDisplay;
   std::string use = "Usage:\n\n";
-  use += "calodisplay [-h] [--nocache] [--debug] [-g|--geometry <geomFile.root>] [--constants <constants.json>] [--writeconstants <constants.json>] [-e|--events <eventFile.root>] [-c|--config <configFile.json>] [--set <key>=<value>] [-s|--skipEvents <nevents>]\n";
+  use += "calodisplay [-h] [--nocache] [--debug] [-g|--geometry <geomFile.gdml|root>] [--constants <constants.json>] [--writeconstants <constants.json>] [-e|--events <eventFile.root>] [-c|--config <configFile.json>] [--set <key>=<value>] [-s|--skipEvents <nevents>]\n";
   use += "            [--screenshots <prefix> [--nevents <n>] [--views <views>] [--width <pixels>]\n";
   use += "            [--focus <cluster|track|track+cluster|all>[:<scale>]] [--camera <view>=<values>]]\n\n";
   use += "-h|--help           : print this help, with the default values of the options, and exit\n";
   use += "--nocache           : read the full G4 geometry, not the one without the volumes that are never drawn\n";
   use += "                      from the geometry cache (slower, but all the volumes can be turned on in the browser)\n";
-  use += "-g|--geometry <geomFile.root> : the G4 geometry of the detector (searched also in the installation\n";
-  use += "                      directory; if it does not exist, only the readout and the event are drawn)\n";
+  use += "-g|--geometry <geomFile.gdml|root> : the G4 geometry of the detector, GDML (e.g. written by ddsim)\n";
+  use += "                      or ROOT written by util/gdml2eve.C (searched also in the installation directory;\n";
+  use += "                      if it does not exist, only the readout and the event are drawn)\n";
   use += "--constants <constants.json> : the constants of the geometry and of the readout (dimensions,\n";
   use += "                      segmentation, ...; searched also in the installation directory). Default:\n";
-  use += "                      <geomFile>.constants.json, with <geomFile> without .root, if it exists, otherwise\n";
+  use += "                      <geomFile>.constants.json, with <geomFile> without .gdml/.root, if it exists, otherwise\n";
   use += "                      the values in the code (for ALLEGRO o1_v03)\n";
   use += "--writeconstants <constants.json> : write the constants of the geometry used to a file\n";
   use += "-e|--events <eventFile.root> : the events to display (without it, only the detector is shown)\n";
@@ -369,8 +370,9 @@ int main(int argc, char *argv[])
   else
   {
     std::string stem = display.geomFile;
-    if (stem.size() > 5 && stem.compare(stem.size() - 5, 5, ".root") == 0)
-      stem.resize(stem.size() - 5);
+    for (const std::string ext : {".root", ".gdml"})
+      if (stem.size() > ext.size() && stem.compare(stem.size() - ext.size(), ext.size(), ext) == 0)
+        stem.resize(stem.size() - ext.size());
     if (std::filesystem::exists(stem + ".constants.json"))
       display.constantsFile = stem + ".constants.json";
   }

@@ -14,6 +14,7 @@
 #include "CylField.h"
 #include "Units.h"
 #include "PathUtils.h"
+#include "GdmlGeometry.h"
 // (generated in build/ by scripts/geometry_code_version.sh)
 #include "GeometryCodeVersion.h"
 
@@ -2345,12 +2346,20 @@ bool EventDisplay::buildG4Geometry()
   }
 
   // the geometry without the volumes that are never drawn, from the cache
-  // if available, otherwise the full geometry from the geometry file
+  // if available, otherwise the full geometry from the geometry file (GDML,
+  // or ROOT written by util/gdml2eve.C)
   TEveGeoShapeExtract *gse = nullptr;
   if (useGeometryCache)
     gse = GeometryCache::read(geomFile, geometryCodeVersion);
   const bool fromCache = (gse != nullptr);
-  if (!fromCache)
+  if (!fromCache && GdmlGeometry::isGdml(geomFile))
+  {
+    std::cout << "Reading the GDML geometry from file " << geomFile << std::endl;
+    gse = GdmlGeometry::read(geomFile);
+    if (!gse)
+      return false;
+  }
+  else if (!fromCache)
   {
     std::cout << "Reading Geant4 geometry from file " << geomFile << std::endl;
     std::unique_ptr<TFile> fGeom(TFile::Open(geomFile.c_str(), "READ"));
