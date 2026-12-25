@@ -144,7 +144,7 @@ $(EXECUTABLE): $(MAIN_OBJECT) $(SHARED_LIBRARY_PATH)
 $(GDML2EVE): util/gdml2eve.C $(SRC_DIR)/GdmlGeometry.cpp $(SRC_DIR)/GdmlGeometry.h
 	$(dir_guard)
 	@echo "Compiling and linking "$@
-	$(CXX) $(CXXFLAGS) -x c++ $< -x none -o $@ $(LDFLAGS) $(LIBS)
+	$(CXX) $(CXXFLAGS) -x c++ $< -o $@ $(LDFLAGS) $(LIBS)
 
 # Target for linking the test release and development executable
 # We assign relative .so search path (./) to the executable
