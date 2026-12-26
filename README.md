@@ -78,6 +78,7 @@ Download the detector models (GDML files, compressed, decompressed by the script
 ```
 source getdata.sh
 ```
+For each detector model (ALLEGRO o1_v03, o1_v04 and o2_v01) there are two example event files: 10 electrons of 10 GeV at theta = 90 degrees (`allegro_<model>_evts_10_pdg_11_..._digi_reco.root`) and 10 muons of 20 GeV with theta between 40 and 140 degrees (`allegro_<model>_evts_10_pdg_13_..._digi_reco.root`).
 
 
 ## Usage
@@ -89,6 +90,10 @@ source setup.sh
 Execute with e.g.
 ```
 calodisplay -g data/ALLEGRO_o1_v03.gdml -e data/allegro_o1_v03_evts_10_pdg_11_MomentumMinMax_10.0_10.0_GeV_ThetaMinMax_90.0_90.0_PhiMinMax_0_360_HCal_ON_digi_reco.root -c config_o1.json
+```
+or, for the muons:
+```
+calodisplay -g data/ALLEGRO_o1_v03.gdml -e data/allegro_o1_v03_evts_10_pdg_13_MomentumMinMax_20.0_20.0_GeV_ThetaMinMax_40.0_140.0_PhiMinMax_0_360_HCal_ON_digi_reco.root
 ```
 Execute with `calodisplay -h` to see available options:
 - `-g|--geometry <geomFile.gdml|root>`: the detector geometry, a GDML file (e.g. written by ddsim) or a ROOT file written by `util/gdml2eve.C` (default: `data/ALLEGRO_o1_v03.gdml`; see [Detector geometry](#detector-geometry)). If it does not exist, a warning is printed and only the readout grids and the event are drawn, without the volumes of the detector)
