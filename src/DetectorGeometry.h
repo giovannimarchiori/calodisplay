@@ -30,11 +30,18 @@ public:
   // readConstants and the table of the keys in DetectorGeometry.cpp)
   /******************************************************************************/
   
-  // magnetic field (only in barrel: outside it is assumed to be zero)
-  // zmin, zmax = ECAL barrel zmin, zmax (EMBarrel_dz = BarECal_dz-CryoBarrelSide)
-  // Rsol = BarCryoECal_rmax-CryoBarrelBackWarm-CryoBarrelBackCold
-  double Bin = 2.;  // in Tesla, magnetic field for zmin<z<zmax, R<Rsol (default, can be changed with bField)
-  double Bout = -1.;  // in Tesla, magnetic field for zmin<z<zmax, R>Rsol
+  // magnetic field of the simple model of the simulation (field of type
+  // solenoid of the compact file, GlobalSolenoid): Bin for R < rSolenoid,
+  // Bout for rSolenoid < R < rMaxReturnField, both for |z| < zMaxSolenoid,
+  // zero elsewhere (for o1_v03: rSolenoid = SolenoidOuterRadius =
+  // BarCryoECal_rmax-CryoBarrelBackWarm-CryoBarrelBackCold, rMaxReturnField =
+  // MuonTagger_outer_radius, zMaxSolenoid = EMBarrel_dz =
+  // BarECal_dz-CryoBarrelSide)
+  double Bin = 2.;  // in Tesla, magnetic field inside the solenoid (default, can be changed with bField)
+  double Bout = -1.;  // in Tesla, return magnetic field outside the solenoid
+  double rSolenoid = 2688.3*Units::mm;
+  double rMaxReturnField = 5000.*Units::mm;
+  double zMaxSolenoid = 3066.2*Units::mm;
 
   // ECAL barrel
 

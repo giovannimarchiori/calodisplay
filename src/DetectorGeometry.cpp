@@ -74,10 +74,14 @@ void DetectorGeometry::setDefaults(int version) {
 std::vector<DetectorGeometry::ConstantEntry> DetectorGeometry::constantEntries() {
   const double deg = TMath::DegToRad();
   return {
-    // magnetic field of the simple model, inside and outside the solenoid
-    // (SolenoidField, SolenoidReturnField)
+    // magnetic field of the simple model, inside and outside the solenoid,
+    // and its extent (the field of type solenoid of the compact file:
+    // inner_field, outer_field, inner_radius, outer_radius, zmax)
     {"solenoid_field_T", &Bin, 1.},
     {"solenoid_return_field_T", &Bout, 1.},
+    {"solenoid_field_rmax_mm", &rSolenoid, mm},
+    {"solenoid_return_field_rmax_mm", &rMaxReturnField, mm},
+    {"solenoid_field_zmax_mm", &zMaxSolenoid, mm},
     // ECAL barrel, as built (from the log of the detector constructor): inner
     // radius and thickness of the active volume, number of electrodes, their
     // inclination; lengths of the layers along the electrode (thicknesses of

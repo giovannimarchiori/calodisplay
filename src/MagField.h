@@ -21,9 +21,11 @@ private:
    double Bout;
    double zmax;
    double Rmax;
-   
+   double RmaxOut;
+
 public:
-   MagField(double Bi, double Bo, double z, double R);
+   // field Bi for radius < R, Bo for R < radius < Rout, both for |z| < z, zero elsewhere
+   MagField(double Bi, double Bo, double z, double R, double Rout);
    ~MagField() override;
    void setMagnetState(bool state);
    bool isMagnetOn() const;

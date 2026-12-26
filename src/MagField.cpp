@@ -10,13 +10,14 @@
 #include "MagField.h"
 #include <iostream>
 
-MagField::MagField(double Bi, double Bo, double z, double R):
+MagField::MagField(double Bi, double Bo, double z, double R, double Rout):
   m_magnetIsOn(true),
   m_reverse(false),
   Bin(Bi),
   Bout(Bo),
   zmax(z),
-  Rmax(R)
+  Rmax(R),
+  RmaxOut(Rout)
 {};
 
 MagField::~MagField()
@@ -59,6 +60,8 @@ TEveVectorD MagField::GetFieldD(Double_t x, Double_t y, Double_t z) const
   }
 
   double R = sqrt(x*x+y*y);
+  if (R >= RmaxOut)
+    return TEveVectorD(0,0,0);
   double field = (R<Rmax) ? Bin : Bout;
   if (m_reverse) field = -field;
   return TEveVectorD(0,0,field);

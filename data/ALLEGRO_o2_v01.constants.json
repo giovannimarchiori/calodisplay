@@ -61,7 +61,10 @@
   "pcb_thickness_mm": 1.2,
   "readoutLayerParallelLengths": [23.3596, 47.5685, 48.9843, 50.4, 52.0989, 53.6562, 55.4966, 57.3371, 59.4607, 61.5843, 63.9909],
   "solenoid_field_T": 2.0,
+  "solenoid_field_rmax_mm": 2688.3,
+  "solenoid_field_zmax_mm": 3066.2,
   "solenoid_return_field_T": -1.0,
+  "solenoid_return_field_rmax_mm": 5000.0,
   "stripLayer": 1,
   "theta_merging": 4,
   "total_electrode_length_mm": 573.9371

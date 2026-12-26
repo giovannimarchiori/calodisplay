@@ -2257,8 +2257,10 @@ void EventDisplay::createMagneticField()
     // (+ 0. avoids printing -0 when there is no field)
     const double bOut = bSolenoid * geomReader->Bout / geomReader->Bin + 0.;
     std::cout << "Using ideal solenoid magnetic field, B = " << bSolenoid << " T inside, "
-              << bOut << " T outside" << std::endl;
-    MagField* solenoid = new MagField(bSolenoid, bOut, geomReader->zMax, geomReader->rMax);
+              << bOut << " T outside (B = 0 for |z| > " << geomReader->zMaxSolenoid / mm << " mm, the field outside the solenoid for "
+              << geomReader->rSolenoid / mm << " < r < " << geomReader->rMaxReturnField / mm << " mm)" << std::endl;
+    MagField* solenoid = new MagField(bSolenoid, bOut, geomReader->zMaxSolenoid, geomReader->rSolenoid,
+                                      geomReader->rMaxReturnField);
     // Note: field is reversed in EVE (see https://root.cern/doc/v636/classTEveTrackPropagator.html)
     solenoid->setReverseState(true);
     magField.reset(solenoid);
