@@ -140,7 +140,7 @@ Without `-c`, the configuration is chosen from the name of the geometry file (`c
 
 Keys not specified in the file keep their default values (see `src/DisplayConfig.cpp`). The main keys are:
 - `drawXXX` (`true`/`false`): whether to draw a given type of objects, e.g. `drawGenParticles`, `drawTracks`, `drawVertexHits`, `drawMainTrackerDigis`, `drawECalBarrelHits`, `drawECalBarrelCells`, `drawHCalEndcapCells`, `drawMuonHits`, `drawTopoClusters`, `drawCaloClusters`, `drawMuonClusters`, `drawClusterDirection`, `drawClusterBarycenters`, ...
-- collection names, e.g. `genParticles`, `tracks`, `vertexBarrelHits`, `mainTrackerDigis`, `ecalBarrelHits`, `ecalBarrelCells`, `hcalEndcapCells`, `muonBarrelCells`, `topoClusters`, `topoClusterCells`, `caloClusters`, `caloClusterCells`, `muonClusters` (the sliding-window clusters in the muon tagger, e.g. `MuonCaloClusters`), ...
+- collection names, e.g. `genParticles`, `tracks`, `vertexBarrelHits`, `mainTrackerDigis`, `ecalBarrelHits`, `ecalBarrelCells`, `hcalEndcapCells`, `muonBarrelCells`, `topoClusters`, `topoClusterCells`, `caloClusters`, `caloClusterCells`, `muonClusters` (the sliding-window clusters in the muon tagger, e.g. `MuonCaloClusters`), `muonClusterCells`, ...
 - energy thresholds in GeV: `energyThresholdParticles`, `energyThresholdHits`, `energyThresholdCells`, `energyThresholdClusters`, `energyThresholdMuonClusters` (for the clusters in the muon tagger, whose energies are of O(0.1 GeV))
 - `showCellEnergyLegend` (`true`/`false`): whether the legend of the cluster cell energies is shown in the projections at startup (it can then be shown/hidden with its button)
 - `showReadout` (`true`/`false`): whether the readout grids are shown at startup (they can then be shown/hidden with their button)
@@ -152,7 +152,7 @@ Keys not specified in the file keep their default values (see `src/DisplayConfig
 ### Input event files
 The event file is a podio/EDM4hep ROOT file, e.g. produced by the ALLEGRO simulation, digitisation and reconstruction chain.
 - The cellID encodings of the calorimeter cell collections are read from the metadata of the file (`<collection>__CellIDEncoding`). If they are not found, default encodings are used.
-- The cells of the clusters are taken from the dedicated cluster cell collections (`topoClusterCells`, `caloClusterCells`) if present in the file. Otherwise, the links stored in the clusters to the cells of the cell collections in the file (e.g. `ECalBarrelModuleThetaMergedPositioned`) are followed.
+- The cells of the clusters are taken from the dedicated cluster cell collections (`topoClusterCells`, `caloClusterCells`, `muonClusterCells`) if present in the file. Otherwise, the links stored in the clusters to the cells of the cell collections in the file (e.g. `ECalBarrelModuleThetaMergedPositioned`) are followed.
 - Several collections of clusters of the same type can be drawn at the same time, e.g. in the barrel and in the endcap, by listing them separated by commas, with their cell collections (if any) in the same order:
   ```json
   "caloClusters": "AugmentedEMBCaloClusters,AugmentedEMECCaloClusters",

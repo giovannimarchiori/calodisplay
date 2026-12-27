@@ -65,6 +65,7 @@ DisplayConfig::DisplayConfig() {
   setStringConfig("caloClusters", "CaloClusters");
   setStringConfig("caloClusterCells", "CaloClusterCells");
   setStringConfig("muonClusters", "MuonCaloClusters");
+  setStringConfig("muonClusterCells", "MuonCaloClusterCells");
 
   // energy thresholds in GeV
   setFloatConfig("energyThresholdParticles", 1.0);
