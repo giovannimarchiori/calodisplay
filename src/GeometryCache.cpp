@@ -61,22 +61,6 @@ std::string versionInfo(const std::string& geomFile, const std::string& codeVers
   return info.str();
 }
 
-// the elements that can be drawn: all their ancestors in the view that are
-// volumes draw their children (for the projections, the elements that are
-// projected). The other elements (e.g. the lists of the subdetectors) can be
-// turned on in the browser, so they are not required to draw their children
-void collectDrawable(TEveElement* element, const GeometryCache::ExtractMap& extracts,
-                     std::unordered_set<TEveElement*>& drawable)
-{
-  TEveProjected* projected = dynamic_cast<TEveProjected*>(element);
-  TEveElement* original = projected ? dynamic_cast<TEveElement*>(projected->GetProjectable()) : element;
-  drawable.insert(original);
-  if (!element->GetRnrChildren() && extracts.count(original) > 0)
-    return;
-  for (TEveElement::List_i itr = element->BeginChildren(); itr != element->EndChildren(); ++itr)
-    collectDrawable(*itr, extracts, drawable);
-}
-
 // remove from the extract the children that are not kept and have no kept
 // descendants (and delete them); returns true if the extract is kept
 bool prune(TEveGeoShapeExtract* extract, const std::unordered_set<TEveGeoShapeExtract*>& keep, long& nKept)
@@ -111,6 +95,14 @@ long countExtracts(TEveGeoShapeExtract* extract)
     for (TObject* obj : *extract->GetElements())
       n += countExtracts(static_cast<TEveGeoShapeExtract*>(obj));
   return n;
+}
+
+void collectExtracts(TEveGeoShapeExtract* extract, std::unordered_set<TEveGeoShapeExtract*>& extracts)
+{
+  extracts.insert(extract);
+  if (extract->HasElements())
+    for (TObject* obj : *extract->GetElements())
+      collectExtracts(static_cast<TEveGeoShapeExtract*>(obj), extracts);
 }
 
 void collectShapes(TEveGeoShapeExtract* extract, std::set<TGeoShape*>& shapes)
@@ -212,6 +204,21 @@ TEveGeoShapeExtract* GeometryCache::read(const std::string& geomFile, const std:
   return world;
 }
 
+// the elements that can be drawn: all their ancestors in the view that are
+// volumes draw their children (for the projections, the elements that are
+// projected). The other elements (e.g. the lists of the subdetectors) can be
+// turned on in the browser, so they are not required to draw their children
+void GeometryCache::collectDrawable(TEveElement* element, const ExtractMap& extracts, ElementSet& drawable)
+{
+  TEveProjected* projected = dynamic_cast<TEveProjected*>(element);
+  TEveElement* original = projected ? dynamic_cast<TEveElement*>(projected->GetProjectable()) : element;
+  drawable.insert(original);
+  if (!element->GetRnrChildren() && extracts.count(original) > 0)
+    return;
+  for (TEveElement::List_i itr = element->BeginChildren(); itr != element->EndChildren(); ++itr)
+    collectDrawable(*itr, extracts, drawable);
+}
+
 void GeometryCache::mapExtracts(TEveGeoShapeExtract* extract, TEveElement* element, ExtractMap& extracts)
 {
   // reference counting of the shapes as in TEveGeoShape::SetShape
@@ -237,13 +244,8 @@ void GeometryCache::mapExtracts(TEveGeoShapeExtract* extract, TEveElement* eleme
 
 void GeometryCache::write(const std::string& geomFile, const std::string& codeVersion,
                           TEveGeoShapeExtract* world, const ExtractMap& extracts,
-                          const std::vector<TEveElement*>& views)
+                          const ElementSet& drawable, std::vector<TEveElement*>& pruned)
 {
-  // the volumes that can be drawn
-  std::unordered_set<TEveElement*> drawable;
-  for (TEveElement* view : views)
-    if (view)
-      collectDrawable(view, extracts, drawable);
   std::unordered_set<TEveGeoShapeExtract*> keep;
   for (TEveElement* element : drawable)
   {
@@ -255,6 +257,13 @@ void GeometryCache::write(const std::string& geomFile, const std::string& codeVe
   long nTotal = countExtracts(world);
   long nKept = 0;
   prune(world, keep, nKept);
+  // the elements whose extract was pruned (deleted): those of the extracts
+  // that are not left in the pruned geometry
+  std::unordered_set<TEveGeoShapeExtract*> left;
+  collectExtracts(world, left);
+  for (const auto& [element, extract] : extracts)
+    if (left.count(extract) == 0)
+      pruned.push_back(element);
 
   std::string path = cachePath(geomFile);
   std::unique_ptr<TFile> file(TFile::Open(path.c_str(), "UPDATE"));

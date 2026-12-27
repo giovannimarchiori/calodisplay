@@ -2153,13 +2153,7 @@ void EventDisplay::startDisplay(int initialEvent)
   // projections below are computed
   setInitialCamera();
 
-  if (geometryExtract)
-  {
-    buildRhoPhiProjection();
-    buildRhoZProjection();
-  }
-
-  // write the geometry cache, now that the volumes that can be drawn are known
+  // write the geometry cache (the first time the geometry file is used)
   writeGeometryCache();
 
   // create the gui for event navigation
@@ -3176,15 +3170,70 @@ void EventDisplay::drawRhoZReadout()
 
 void EventDisplay::writeGeometryCache()
 {
-  // write the geometry cache, now that the volumes that can be drawn are known
-  if (geometryExtract)
+  if (!geometryExtract)
+    return;
+  // the volumes that can be drawn in 3D, and in each projection: the
+  // geometry is projected one subdetector at a time (the projection of all
+  // the volumes takes ~6 GB for ALLEGRO o1_v03), with a temporary projection
+  // manager in a temporary scene, deleted before the next subdetector
+  GeometryCache::ElementSet drawable;
+  GeometryCache::collectDrawable(geom, geometryExtracts, drawable);
+  const std::vector<TEveElement *> subDetectors(geom->BeginChildren(), geom->EndChildren());
+  auto addProjection = [this, &drawable, &subDetectors](const char *view, TEveProjectionManager *&manager,
+                                                        TEveScene *&scene, void (EventDisplay::*projectGeometry)())
   {
-    GeometryCache::write(geomFile, geometryCodeVersion, geometryExtract,
-                         geometryExtracts, {geom, rhoPhiScene, rhoZScene});
-    GeometryCache::deleteExtract(geometryExtract, true);
-    geometryExtract = nullptr;
-    geometryExtracts.clear();
+    std::cout << "Projecting the geometry in the " << view << " view, to find the volumes that can be drawn"
+              << std::endl;
+    TEveProjectionManager *viewManager = manager;
+    TEveScene *viewScene = scene;
+    TEveElementList *viewGeom = geom;
+    for (TEveElement *subDetector : subDetectors)
+    {
+      // a geometry with only this subdetector (also kept in the full one),
+      // with the same name, as expected by the projectGeometry functions
+      geom = new TEveElementList(viewGeom->GetElementName());
+      geom->AddElement(subDetector);
+      manager = new TEveProjectionManager(viewManager->GetProjection()->GetType());
+      scene = new TEveScene(Form("Temporary %s projection", view));
+      (this->*projectGeometry)();
+      GeometryCache::collectDrawable(scene, geometryExtracts, drawable);
+      // (the projected elements are children of both)
+      scene->Destroy();
+      manager->Destroy();
+      geom->RemoveElement(subDetector);
+      geom->Destroy();
+    }
+    manager = viewManager;
+    scene = viewScene;
+    geom = viewGeom;
+  };
+  addProjection("Rho-Phi", rhoPhiProjManager, rhoPhiScene, &EventDisplay::projectGeometryRhoPhi);
+  addProjection("Rho-Z", rhoZProjManager, rhoZScene, &EventDisplay::projectGeometryRhoZ);
+
+  std::vector<TEveElement *> pruned;
+  GeometryCache::write(geomFile, geometryCodeVersion, geometryExtract, geometryExtracts, drawable, pruned);
+  GeometryCache::deleteExtract(geometryExtract, true);
+  geometryExtract = nullptr;
+  geometryExtracts.clear();
+
+  // remove the volumes that cannot be drawn from the geometry (the outermost
+  // ones, with their content), as when it is read from the cache: the
+  // projections, made when the views are first shown, are then fast
+  // (found before deleting any, as their content is deleted with them)
+  const GeometryCache::ElementSet prunedSet(pruned.begin(), pruned.end());
+  std::vector<TEveElement *> outermost;
+  for (TEveElement *element : pruned)
+  {
+    bool isOutermost = true;
+    for (TEveElement::List_i itr = element->BeginParents(); itr != element->EndParents(); ++itr)
+      if (prunedSet.count(*itr) > 0)
+        isOutermost = false;
+    if (isOutermost)
+      outermost.push_back(element);
   }
+  for (TEveElement *element : outermost)
+    element->Destroy();
+  gEve->FullRedraw3D(false);
 }
 
 void EventDisplay::openEventFile()

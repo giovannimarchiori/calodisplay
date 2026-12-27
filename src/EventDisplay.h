@@ -551,7 +551,9 @@ private:
   void createRhoZView();
   void projectGeometryRhoZ();
   void drawRhoZReadout();
-  // write the geometry cache (when the geometry was read from the geometry file)
+  // write the geometry cache (when the geometry was read from the geometry
+  // file), and remove the volumes that cannot be drawn from the geometry, as
+  // when it is read from the cache
   void writeGeometryCache();
   // open the event file and set up the event reader
   void openEventFile();
