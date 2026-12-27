@@ -34,6 +34,7 @@
 #include <TVector3.h>
 #include <TPRegexp.h>
 
+#include <map>
 #include <memory>
 #include <set>
 
@@ -263,6 +264,14 @@ public:
   // the readout elements not shown when the readout is switched on (e.g. the
   // unmerged ECAL theta grid), but which can be shown from the browser
   std::set<TEveElement *> readoutsHiddenByDefault;
+  // the subdetector (key) of each readout element: the readout is shown only
+  // when its subdetector is drawn (turned on in the browser)
+  std::map<TEveElement *, std::string> readoutSubDetectors;
+  // add a readout element of a subdetector to the scene of a projection
+  void addReadout(TEveScene *scene, TEveElement *element, const std::string &subDetector);
+  // show the readout elements according to the readout button and to the
+  // subdetectors drawn
+  void updateReadoutVisibility();
   TGLTextLabel *processLabel = nullptr;
   // palettes for the energy of the cells in the clusters (values in MeV) in
   // each view, shared by all events, with a legend in the projections; their
@@ -486,16 +495,19 @@ private:
   };
   std::vector<SubDetector> m_subDetectors;
   // the keys of the subdetectors that are not drawn (hiddenSubDetectors in
-  // the configuration): neither their volumes, which can be turned on in the
-  // browser, nor their readout
+  // the configuration): neither their volumes, which are removed from the
+  // geometry once the geometry cache is written (so that they cannot be
+  // turned on in the browser), nor their readout
   std::set<std::string> hiddenSubDetectors;
   bool subDetectorShown(const std::string &key) const { return hiddenSubDetectors.count(key) == 0; }
+  // a subdetector shown at startup and not turned off in the browser
+  bool subDetectorDrawn(const std::string &key) const;
+  // remove the hidden subdetectors from the geometry
+  void removeHiddenSubDetectors();
   // the table of the subdetectors
   void defineSubDetectors();
   // read hiddenSubDetectors from the configuration
   void readHiddenSubDetectors();
-  // in a projection of the geometry: hide the subdetectors in hiddenSubDetectors
-  void hideSubDetectors(TEveElement *projectedGeometry);
 
   SubDetector* findSubDetector(TString const& s);
   // the list of the elements of a subdetector, created at the first call

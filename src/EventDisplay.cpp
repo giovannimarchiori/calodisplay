@@ -83,6 +83,31 @@ using Units::mm;
 
 namespace
 {
+// the list of the elements of a subdetector in the geometry, which calls
+// onRnrChanged when it is turned on or off (e.g. in the browser)
+class SubDetectorList : public TEveElementList
+{
+public:
+  SubDetectorList(const char *name, std::function<void()> onRnrChanged)
+      : TEveElementList(name), fOnRnrChanged(std::move(onRnrChanged)) {}
+  Bool_t SetRnrSelf(Bool_t rnr) override { return changed(TEveElementList::SetRnrSelf(rnr)); }
+  Bool_t SetRnrChildren(Bool_t rnr) override { return changed(TEveElementList::SetRnrChildren(rnr)); }
+  Bool_t SetRnrSelfChildren(Bool_t rnrSelf, Bool_t rnrChildren) override
+  {
+    return changed(TEveElementList::SetRnrSelfChildren(rnrSelf, rnrChildren));
+  }
+  Bool_t SetRnrState(Bool_t rnr) override { return changed(TEveElementList::SetRnrState(rnr)); }
+
+private:
+  Bool_t changed(Bool_t isChanged)
+  {
+    if (isChanged)
+      fOnRnrChanged();
+    return isChanged;
+  }
+  std::function<void()> fOnRnrChanged;
+};
+
 // name of the main tracker, from the name of its collection of hits or digis
 // (e.g. DCHCollection, STTDigis)
 std::string mainTrackerName(const std::string &collection)
@@ -2155,6 +2180,8 @@ void EventDisplay::startDisplay(int initialEvent)
 
   // write the geometry cache (the first time the geometry file is used)
   writeGeometryCache();
+  // (only now: the cache has the volumes of all the subdetectors)
+  removeHiddenSubDetectors();
 
   // create the gui for event navigation
   makeGui();
@@ -2481,26 +2508,35 @@ void EventDisplay::buildSubDetectors(TEveElement *world)
     }
   }
 
-  // the hidden subdetectors are not drawn (they can be turned on in the
-  // browser, with their volumes as set by their handler)
+  // the hidden subdetectors are not drawn (they are removed from the
+  // geometry once the geometry cache, which has all the subdetectors, is
+  // written, see removeHiddenSubDetectors)
   for (const SubDetector &det : m_subDetectors)
     if (!subDetectorShown(det.key))
       for (TEveElement *el : det.elements)
         el->SetRnrSelfChildren(false, false);
 }
 
-void EventDisplay::hideSubDetectors(TEveElement *projectedGeometry)
+bool EventDisplay::subDetectorDrawn(const std::string &key) const
 {
-  for (TEveElement::List_i itr = projectedGeometry->BeginChildren(); itr != projectedGeometry->EndChildren(); itr++)
+  for (const SubDetector &det : m_subDetectors)
+    if (det.key == key)
+      for (TEveElement *el : det.elements)
+        if (el->GetRnrChildren())
+          return true;
+  return false;
+}
+
+void EventDisplay::removeHiddenSubDetectors()
+{
+  for (SubDetector &det : m_subDetectors)
   {
-    TEveProjected *projected = dynamic_cast<TEveProjected *>(*itr);
-    if (!projected)
+    if (subDetectorShown(det.key))
       continue;
-    TEveElement *original = dynamic_cast<TEveElement *>(projected->GetProjectable());
-    for (const SubDetector &det : m_subDetectors)
-      if (!subDetectorShown(det.key) &&
-          std::find(det.elements.begin(), det.elements.end(), original) != det.elements.end())
-        (*itr)->SetRnrSelfChildren(false, false);
+    for (TEveElement *el : det.elements)
+      el->Destroy();
+    det.elements.clear();
+    det.list = nullptr;
   }
 }
 
@@ -2573,13 +2609,9 @@ void EventDisplay::buildProjection(const char *view, TEveViewer *viewer, TEveSce
     gClient->NeedRedraw(browser->GetStatusBar(), kTRUE);
     gVirtualX->Update(1);
   }
-  // the readouts added now follow the state of the readout button
-  const int nReadouts = readout->NumChildren();
   build();
-  int i = 0;
-  for (TEveElement::List_i itr = readout->BeginChildren(); itr != readout->EndChildren(); ++itr, ++i)
-    if (i >= nReadouts && !showReadout)
-      (*itr)->SetRnrSelf(false);
+  // the readouts added now follow the readout button and the subdetectors drawn
+  updateReadoutVisibility();
   // rebuild the GL representation of the scenes (redrawing the viewer is not
   // enough), as done for all the scenes by FullRedraw3D at startup
   scene->Repaint(kTRUE);
@@ -2645,7 +2677,6 @@ void EventDisplay::projectGeometryRhoPhi()
       showMuonLayers(*(a->BeginChildren()));
     }
   }
-  hideSubDetectors(element);
 }
 
 void EventDisplay::drawRhoPhiReadout()
@@ -2672,8 +2703,7 @@ void EventDisplay::drawRhoPhiReadout()
         gridmod->AddLine(x1, y1, 0.0, x2, y2, 0.0);
       }
     }
-    rhoPhiReadoutScene->AddElement(gridmod);
-    readout->AddElement(gridmod);
+    addReadout(rhoPhiReadoutScene, gridmod, "ecalb");
   }
 
   // draw the HCAL readout segmentation in rho-phi
@@ -2693,8 +2723,7 @@ void EventDisplay::drawRhoPhiReadout()
       double y2 = r2 * sin(phi);
       hcalPhiReadout->AddLine(x1, y1, 0., x2, y2, 0.);
     }
-    rhoPhiReadoutScene->AddElement(hcalPhiReadout);
-    readout->AddElement(hcalPhiReadout);
+    addReadout(rhoPhiReadoutScene, hcalPhiReadout, "hcalb");
   }
 
   // the muon tagger readout in the barrel: the edges of the phi bins
@@ -2710,8 +2739,7 @@ void EventDisplay::drawRhoPhiReadout()
       const double phi = geomReader->phiOffsetMuon + (i - 0.5) * gridPhi;
       muonPhiReadout->AddLine(r1 * cos(phi), r1 * sin(phi), 0., r2 * cos(phi), r2 * sin(phi), 0.);
     }
-    rhoPhiReadoutScene->AddElement(muonPhiReadout);
-    readout->AddElement(muonPhiReadout);
+    addReadout(rhoPhiReadoutScene, muonPhiReadout, "muonb");
   }
 }
 
@@ -2850,7 +2878,6 @@ void EventDisplay::projectGeometryRhoZ()
         showMuonLayers(*itrenv);
     }
   }
-  hideSubDetectors(element);
 }
 
 void EventDisplay::showEnvelopeContent(TEveElement *envelope,
@@ -3012,10 +3039,8 @@ void EventDisplay::drawRhoZReadout()
         grid->AddLine(z1, -r1, 0., z2, -r2, 0.);
       }
     }
-    rhoZReadoutScene->AddElement(grid);
-    readout->AddElement(grid);
+    addReadout(rhoZReadoutScene, grid, "ecalb");
     // by default we do not show the unmerged readout
-    grid->SetRnrSelf(false);
     readoutsHiddenByDefault.insert(grid);
 
     // the merged grid
@@ -3053,8 +3078,7 @@ void EventDisplay::drawRhoZReadout()
         }
       }
     }
-    rhoZReadoutScene->AddElement(grid2);
-    readout->AddElement(grid2);
+    addReadout(rhoZReadoutScene, grid2, "ecalb");
   }
 
   // the ECAL endcap readout: bins in rho and z in each wheel, on both sides
@@ -3090,82 +3114,78 @@ void EventDisplay::drawRhoZReadout()
         }
       }
     }
-    rhoZReadoutScene->AddElement(ecalEndcapGrid);
-    readout->AddElement(ecalEndcapGrid);
+    addReadout(rhoZReadoutScene, ecalEndcapGrid, "ecale");
   }
 
   // the muon tagger readout: the edges of the theta bins, in the barrel and
   // in the endcaps
-  if (subDetectorShown("muonb") || subDetectorShown("muone"))
-  {
-    TEveStraightLineSet *muonGrid = new TEveStraightLineSet("Muon tagger theta readout");
+  // the segment of the line at theta, from the origin, with rho in
+  // [rhoMin, rhoMax] and |z| in [zMin, zMax], above and below the beam axis
+  auto addSegment = [](TEveStraightLineSet *muonGrid, double theta, double rhoMin, double rhoMax, double zMin,
+                       double zMax) {
+    const double s = std::sin(theta), c = std::fabs(std::cos(theta));
+    // the distance from the origin along the line
+    double tMin = rhoMin / s, tMax = rhoMax / s;
+    if (c > 0.)
+    {
+      tMin = std::max(tMin, zMin / c);
+      tMax = std::min(tMax, zMax / c);
+    }
+    else if (zMin > 0.)
+      return;
+    if (tMin >= tMax)
+      return;
+    for (double sign : {-1., 1.})
+      muonGrid->AddLine(tMin * std::cos(theta), sign * tMin * s, 0., tMax * std::cos(theta), sign * tMax * s, 0.);
+  };
+  auto addMuonGrid = [&](const char *name, const std::string &key, double rhoMin, double rhoMax, double zMin,
+                         double zMax) {
+    if (!subDetectorShown(key))
+      return;
+    TEveStraightLineSet *muonGrid = new TEveStraightLineSet(name);
     muonGrid->SetLineColor(kViolet);
-    // the segment of the line at theta, from the origin, with rho in
-    // [rhoMin, rhoMax] and |z| in [zMin, zMax], above and below the beam axis
-    auto addSegment = [muonGrid](double theta, double rhoMin, double rhoMax, double zMin, double zMax) {
-      const double s = std::sin(theta), c = std::fabs(std::cos(theta));
-      // the distance from the origin along the line
-      double tMin = rhoMin / s, tMax = rhoMax / s;
-      if (c > 0.)
-      {
-        tMin = std::max(tMin, zMin / c);
-        tMax = std::min(tMax, zMax / c);
-      }
-      else if (zMin > 0.)
-        return;
-      if (tMin >= tMax)
-        return;
-      for (double sign : {-1., 1.})
-        muonGrid->AddLine(tMin * std::cos(theta), sign * tMin * s, 0., tMax * std::cos(theta), sign * tMax * s, 0.);
-    };
     for (int i = 0;; i++)
     {
       const double theta = geomReader->thetaOffsetMuon + (i - 0.5) * geomReader->thetaGridMuon;
       if (theta >= TMath::Pi())
         break;
-      if (theta <= 0.)
-        continue;
-      if (subDetectorShown("muonb"))
-        addSegment(theta, geomReader->rMinMuonBarrel, geomReader->rMaxMuonBarrel, 0., geomReader->zMaxMuonBarrel);
-      if (subDetectorShown("muone"))
-        addSegment(theta, geomReader->rMinMuonEndcap, geomReader->rMaxMuonEndcap,
-                   geomReader->zMinMuonEndcap, geomReader->zMaxMuonEndcap);
+      if (theta > 0.)
+        addSegment(muonGrid, theta, rhoMin, rhoMax, zMin, zMax);
     }
-    rhoZReadoutScene->AddElement(muonGrid);
-    readout->AddElement(muonGrid);
-  }
+    addReadout(rhoZReadoutScene, muonGrid, key);
+  };
+  addMuonGrid("Muon tagger barrel theta readout", "muonb", geomReader->rMinMuonBarrel, geomReader->rMaxMuonBarrel, 0.,
+              geomReader->zMaxMuonBarrel);
+  addMuonGrid("Muon tagger endcap theta readout", "muone", geomReader->rMinMuonEndcap, geomReader->rMaxMuonEndcap,
+              geomReader->zMinMuonEndcap, geomReader->zMaxMuonEndcap);
 
   // draw the HCAL readout segmentation in theta (rho-z view): in each layer,
   // the boundaries in z of the cells (not projective, see
   // DetectorGeometry::HCalSegmentation), in the barrel and in the endcaps,
   // on both sides and above and below the beam axis
-  if (subDetectorShown("hcalb") || subDetectorShown("hcale"))
-  {
-    TEveStraightLineSet *hcalRhoZReadout = new TEveStraightLineSet("HCAL theta readout");
+  auto addHCalGrid = [&](const char *name, const std::string &key, const DetectorGeometry::HCalSegmentation &seg,
+                         int nLayers) {
+    if (!subDetectorShown(key))
+      return;
+    TEveStraightLineSet *hcalRhoZReadout = new TEveStraightLineSet(name);
     hcalRhoZReadout->SetLineColor(kViolet);
     hcalRhoZReadout->SetLineWidth(5);
-    auto addLayers = [&](const DetectorGeometry::HCalSegmentation &seg, int nLayers)
+    for (int iLayer = 0; iLayer < nLayers; iLayer++)
     {
-      for (int iLayer = 0; iLayer < nLayers; iLayer++)
+      double rhoMin, rhoMax;
+      for (double z : geomReader->HCalLayerCellEdges(seg, iLayer, rhoMin, rhoMax))
       {
-        double rhoMin, rhoMax;
-        for (double z : geomReader->HCalLayerCellEdges(seg, iLayer, rhoMin, rhoMax))
+        for (double sideZ : seg.endcap ? std::vector<double>{z, -z} : std::vector<double>{z})
         {
-          for (double sideZ : seg.endcap ? std::vector<double>{z, -z} : std::vector<double>{z})
-          {
-            hcalRhoZReadout->AddLine(sideZ, rhoMin, 0., sideZ, rhoMax, 0.);
-            hcalRhoZReadout->AddLine(sideZ, -rhoMin, 0., sideZ, -rhoMax, 0.);
-          }
+          hcalRhoZReadout->AddLine(sideZ, rhoMin, 0., sideZ, rhoMax, 0.);
+          hcalRhoZReadout->AddLine(sideZ, -rhoMin, 0., sideZ, -rhoMax, 0.);
         }
       }
-    };
-    if (subDetectorShown("hcalb"))
-      addLayers(geomReader->hcalBarrelSeg, geomReader->nLayersHCal);
-    if (subDetectorShown("hcale"))
-      addLayers(geomReader->hcalEndcapSeg, geomReader->nLayersHCalEndCap);
-    rhoZReadoutScene->AddElement(hcalRhoZReadout);
-    readout->AddElement(hcalRhoZReadout);
-  }
+    }
+    addReadout(rhoZReadoutScene, hcalRhoZReadout, key);
+  };
+  addHCalGrid("HCAL barrel theta readout", "hcalb", geomReader->hcalBarrelSeg, geomReader->nLayersHCal);
+  addHCalGrid("HCAL endcap theta readout", "hcale", geomReader->hcalEndcapSeg, geomReader->nLayersHCalEndCap);
 }
 
 void EventDisplay::writeGeometryCache()
@@ -3484,16 +3504,33 @@ void EventDisplay::toggleReadout()
   else {
     showReadout = true;
   }
-  readout->SetRnrSelfChildren(showReadout, showReadout);
-  for (TEveElement::List_i itr = readout->BeginChildren(); itr != readout->EndChildren(); itr++) {
-    TEveElement *el = *itr;
-    el->SetRnrSelf(showReadout && readoutsHiddenByDefault.count(el) == 0);
-  }
+  updateReadoutVisibility();
   updateToggleButtons();
   // update now the scenes with the changed elements (only the readout scenes,
   // not the much larger ones of the projected geometry), which also redraws
   // the views of the projections, where the readouts are
   gEve->DoRedraw3D();
+}
+
+void EventDisplay::addReadout(TEveScene *scene, TEveElement *element, const std::string &subDetector)
+{
+  scene->AddElement(element);
+  readout->AddElement(element);
+  readoutSubDetectors[element] = subDetector;
+}
+
+void EventDisplay::updateReadoutVisibility()
+{
+  if (!readout)
+    return;
+  readout->SetRnrSelfChildren(showReadout, showReadout);
+  for (TEveElement::List_i itr = readout->BeginChildren(); itr != readout->EndChildren(); itr++)
+  {
+    TEveElement *el = *itr;
+    auto det = readoutSubDetectors.find(el);
+    el->SetRnrSelf(showReadout && readoutsHiddenByDefault.count(el) == 0 &&
+                   (det == readoutSubDetectors.end() || subDetectorDrawn(det->second)));
+  }
 }
 
 void EventDisplay::togglePaletteLegends()
@@ -4329,7 +4366,11 @@ EventDisplay::SubDetector* EventDisplay::findSubDetector(TString const& s)
 TEveElementList *EventDisplay::subDetectorList(SubDetector &det)
 {
   if (! det.list) {
-    det.list = new TEveElementList(det.name.c_str());
+    // (the readout follows the subdetector when it is turned on or off)
+    det.list = new SubDetectorList(det.name.c_str(), [this]() {
+      updateReadoutVisibility();
+      gEve->Redraw3D();
+    });
     geom->AddElement(det.list);
     if (! det.shownIn3D)
       det.list->SetRnrSelfChildren(false, false);
